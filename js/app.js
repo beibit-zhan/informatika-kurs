@@ -1,0 +1,446 @@
+/* «Информатика» — студент платформасы. Әзірлеуші: Худабай Бейбітжан */
+(function () {
+  "use strict";
+  const C = window.COURSE, CFG = window.APP_CONFIG, R = window.Rules;
+  const IT = R.ITEMS, L = R.LESSONS;
+  const app = document.getElementById("app");
+  const $ = (s, r) => (r || document).querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const P = () => API.progress;
+  const save = (now) => API.syncProgress(now);
+  let cleanup = null;
+
+  /* ---------- код бояу ---------- */
+  const PYKW = /\b(def|return|if|elif|else|for|while|in|not|and|or|import|from|print|True|False|None|break|continue|range|len|int|input|float|str|class|pragma|contract|function|public|uint|let|const|var)\b/g;
+  function hl(lang, raw) {
+    let s = esc(raw);
+    if (lang === "html") {
+      return s.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="cm">$1</span>')
+        .replace(/(&lt;\/?)([\w!-]+)/g, '$1<span class="tag">$2</span>')
+        .replace(/([\w-]+)=(&quot;.*?&quot;)/g, '<span class="at">$1</span>=<span class="str">$2</span>');
+    }
+    if (lang === "css") return s.replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="cm">$1</span>').replace(/([\w-]+)(\s*:)(?=[^{}]*;)/g, '<span class="at">$1</span>$2').replace(/(@media)/g, '<span class="kw">$1</span>');
+    const parts = [];
+    s = s.replace(/(#[^\n]*|\/\/[^\n]*|&quot;(?:[^&\n]|&(?!quot;))*?&quot;|'[^'\n]*')/g, (m) => {
+      parts.push(/^(#|\/\/)/.test(m) ? '<span class="cm">' + m + "</span>" : '<span class="str">' + m + "</span>");
+      return "\u0000" + (parts.length - 1) + "\u0000";
+    });
+    s = s.replace(PYKW, '<span class="kw">$1</span>').replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="num">$1</span>');
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => parts[i]);
+  }
+  function decorate(root) {
+    root.querySelectorAll("pre[data-lang]").forEach((pre) => {
+      const lang = pre.dataset.lang, raw = pre.textContent.replace(/^\n/, "").replace(/\s+$/, "");
+      pre.innerHTML = '<span class="lang">' + lang + "</span><code>" + hl(lang, raw) + '</code><button class="copy">Көшіру</button>';
+      pre.querySelector(".copy").onclick = () => {
+        navigator.clipboard && navigator.clipboard.writeText(raw);
+        const b = pre.querySelector(".copy"); b.textContent = "Көшірілді ✓"; setTimeout(() => (b.textContent = "Көшіру"), 1500);
+      };
+    });
+  }
+
+  const passedCount = () => (API.user ? L.filter((l) => R.passed(l, P())).length : 0);
+  const pct = () => Math.round((passedCount() / L.length) * 100);
+  const current = () => IT.find((l) => R.isUnlocked(l, P()) && !R.passed(l, P())) || L[L.length - 1];
+  const label = (x) => x.intro ? `ОН ${x.code} бейнесабағы` : `${x.n} тақырып`;
+  const link = (x) => `#/lesson/${x.id}`;
+
+  /* ---------- жоғарғы панель ---------- */
+  function userbox() {
+    const b = $("#userbox");
+    if (!API.user) { b.innerHTML = `<a class="btn sm" href="#/login">Кіру / Тіркелу</a>`; return; }
+    b.innerHTML = `<span class="ub-name"><span class="ava">${esc((API.user.name || "?")[0])}</span><span><b>${esc(API.user.surname)} ${esc(API.user.name)}</b><small>${esc(API.user.group)}</small></span></span><button class="btn o sm" id="logout">Шығу</button>`;
+    $("#logout").onclick = () => { if (confirm("Шығасыз ба?")) { API.logout(); location.hash = "#/"; userbox(); route(); } };
+  }
+
+  /* ---------- басты бет ---------- */
+  function home() {
+    const p = API.user ? P() : null;
+    app.innerHTML = `
+    <section class="hero2">
+      <div class="h2-txt">
+        <span class="eyebrow">Онлайн оқыту платформасы · қазақ тілінде</span>
+        <h1>${C.title}</h1>
+        <p>${C.tagline}</p>
+        <div class="h2-btns">${API.user ? `<a class="btn big" href="${link(current())}">Оқуды жалғастыру →</a>` : `<a class="btn big" href="#/login">Тіркеліп, оқуды бастау →</a>`}
+        <a class="btn ghost" href="#/program">Бағдарлама</a><a class="btn ghost" href="#/glossary">Глоссарий</a></div>
+      </div>
+      <div class="h2-art" aria-hidden="true"><div class="term"><div class="term-bar"><i></i><i></i><i></i></div>
+        <pre>&gt; 1011<sub>2</sub> = 11<sub>10</sub>
+&gt; A ∧ B ∨ ¬C
+&gt; &lt;h1&gt;Сәлем!&lt;/h1&gt;
+&gt; def solve(task):
+     return "✓"</pre></div></div>
+    </section>
+    <div class="stats2">
+      <div><b>${C.hours}</b><span>сағат</span></div><div><b>${C.modules.length}</b><span>бөлім (ОН)</span></div>
+      <div><b>${L.length}</b><span>тақырып</span></div><div><b>${C.modules.length}</b><span>бейнесабақ</span></div>
+      <div><b>${L.length}</b><span>тренажер</span></div><div><b>${API.user ? pct() + "%" : C.finalBank.length}</b><span>${API.user ? "үлгерімім" : "тест сұрағы"}</span></div>
+    </div>
+    <h2 class="sec">Оқу қалай өтеді?</h2>
+    <div class="flow2"><div><span>🎬</span><b>Бөлім бейнесабағы</b><small>әр бөлімнің басында</small></div>${R.STEPS.map((s, i) => `<div><span>${s.icon}</span><b>${s.name}</b><small>${["соңына дейін оқу", "соңғы слайдқа дейін", "кемінде " + CFG.VIDEO_DONE + "% көру", "100% орындау", "кемінде " + CFG.PASS_PERCENT + "%"][i]}</small></div>`).join("")}</div>
+    <p class="muted center">Әр қадам алдыңғысы орындалғанда ашылады. Келесі тақырып алдыңғы тақырып толық аяқталғанда ғана ашылады.</p>
+    <h2 class="sec">Бөлімдер</h2>
+    <div class="tiles">${C.modules.map((m, i) => {
+      const d = p ? m.lessons.filter((l) => R.passed(l, p)).length : 0;
+      return `<a class="tile t${i + 1}" href="#/program"><span class="t-ic">${m.icon}</span><span class="t-on">ОН ${m.code}</span><b>${esc(m.title)}</b>
+        <small>${m.lessons.length} тақырып · бейнесабақ · презентация</small>${p ? `<span class="t-bar"><i style="width:${(d / m.lessons.length) * 100}%"></i></span>` : ""}</a>`;
+    }).join("")}</div>`;
+  }
+
+  function programList() {
+    const p = API.user ? P() : null, cur = p ? current() : null;
+    return C.modules.map((m, i) => {
+      const d = p ? m.lessons.filter((l) => R.passed(l, p)).length : 0;
+      const rows = [m.intro].concat(m.lessons).map((l) => {
+        const st = p ? R.lessonStatus(l, p) : null;
+        const ico = l.intro ? (st && st.passed ? "✓" : st && !st.unlocked ? "🔒" : "▶") : !p ? l.k : st.passed ? "✓" : st.unlocked ? l.k : "🔒";
+        return `<a class="lesson-row ${l.intro ? "intro" : ""} ${st && st.passed ? "done" : ""} ${st && !st.unlocked ? "locked" : ""}" href="${link(l)}"><span class="st">${ico}</span>
+          <span>${l.intro ? `<b>🎬 ${esc(l.title)}</b>` : `<span class="code">${l.n}</span> ${esc(l.title)}`}${st && st.unlocked && !st.passed && !l.intro ? `<small class="mini-steps">${R.STEPS.map((s) => `<i class="${st.s[s.k] ? "on" : ""}" title="${s.name}">${s.icon}</i>`).join("")}</small>` : ""}</span>
+          <span class="dur">${l.intro ? (st && st.s.videoPct ? st.s.videoPct + "%" : "бейне") : "2 сағ"}</span></a>`;
+      }).join("");
+      return `<details class="module" ${i === 0 || (cur && cur.mi === i) ? "open" : ""}>
+        <summary><span class="num">${m.icon} ОН ${m.code}</span>${esc(m.title)}<span class="bar"><i style="width:${(d / m.lessons.length) * 100}%"></i></span></summary>${rows}
+        ${m.pptx ? `<a class="lesson-row dl" href="${m.pptx}" download><span class="st">⬇</span><span>Бөлімнің PowerPoint презентациясы (PPTX)</span><span class="dur">жүктеу</span></a>` : ""}</details>`;
+    }).join("") + `<details class="module"><summary><span class="num">★ Қорытынды</span>Қорытынды тестілеу</summary>
+      <a class="lesson-row ${p && p.tests.final && p.tests.final.passed ? "done" : ""}" href="#/final"><span class="st">★</span><span>Қорытынды тест (${C.finalCount} сұрақ, УМК тест жинағынан)</span><span class="dur">1 сағ</span></a></details>`;
+  }
+
+  function program() {
+    app.innerHTML = `<h1>Пәннің тақырыптық жоспары</h1><p class="muted">${C.modules.length} бөлім (оқыту нәтижесі) · ${L.length} тақырып · ${C.hours} сағат · қорытынды тест</p>${programList()}`;
+  }
+
+  function glossary() {
+    app.innerHTML = `<article class="content narrow"><h1>📚 Глоссарий</h1><input id="gq" class="gq" placeholder="Терминді іздеу…">
+      <div id="gl" class="gloss">${C.glossary.map((g) => `<div class="g-i"><b>${esc(g[0])}</b><span>${esc(g[1])}</span></div>`).join("")}</div></article>`;
+    $("#gq").oninput = (e) => { const q = e.target.value.toLowerCase(); app.querySelectorAll(".g-i").forEach((x) => (x.hidden = !x.textContent.toLowerCase().includes(q))); };
+  }
+
+  /* ---------- кіру / тіркелу ---------- */
+  function auth(tab) {
+    tab = tab || "login";
+    app.innerHTML = `<div class="auth card">
+      <div class="tabs"><button data-t="login" class="${tab === "login" ? "on" : ""}">Кіру</button><button data-t="reg" class="${tab === "reg" ? "on" : ""}">Тіркелу</button></div>
+      ${API.mode === "local" ? '<div class="note" style="font-size:13.5px">Демо режим: деректер осы браузерде ғана сақталады. Оқытушы Google Таблицаны қосқанда барлық құрылғыдан кіруге болады.</div>' : ""}
+      <div id="aerr"></div>
+      ${tab === "login" ? `<form id="af">
+        <label>Логин<input name="login" required autocomplete="username"></label>
+        <label>Құпия сөз<input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="btn wide">Кіру</button></form>`
+      : `<form id="af">
+        <div class="two"><label>Тегі<input name="surname" required maxlength="40"></label><label>Аты<input name="name" required maxlength="40"></label></div>
+        <label>Тобы<input name="group" required maxlength="20" placeholder="мысалы, ИНФ-1"></label>
+        <label>Логин<input name="login" required maxlength="30" pattern="[A-Za-z0-9_.\\-]{3,30}" title="Латын әріптері, сандар, 3–30 таңба" autocomplete="username"></label>
+        <label>Құпия сөз<input name="password" type="password" required minlength="4" autocomplete="new-password"></label>
+        <button class="btn wide">Тіркелу</button></form>`}
+    </div>`;
+    app.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => auth(b.dataset.t)));
+    $("#af").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target).entries());
+      const btn = e.target.querySelector("button"); btn.disabled = true; btn.textContent = "Күте тұрыңыз…";
+      try {
+        if (tab === "login") await API.login(f); else await API.register(f);
+        userbox(); location.hash = link(current());
+      } catch (err) {
+        $("#aerr").innerHTML = `<div class="result bad">${esc(err.message)}</div>`;
+        btn.disabled = false; btn.textContent = tab === "login" ? "Кіру" : "Тіркелу";
+      }
+    };
+  }
+
+  /* ---------- тест көмекшілері ---------- */
+  function quizHtml(qs, name) {
+    return qs.map((q, i) => `<div class="q" data-i="${i}"><p>${i + 1}. ${esc(q.q)}</p>${q.a.map((a, j) => `<label><input type="radio" name="${name}${i}" value="${j}">${esc(a)}</label>`).join("")}</div>`).join("");
+  }
+  function checkQuiz(box, qs, name) {
+    let ok = 0, empty = 0; const wrong = [];
+    qs.forEach((q, i) => {
+      const sel = box.querySelector(`input[name="${name}${i}"]:checked`);
+      const labels = box.querySelectorAll(`.q[data-i="${i}"] label`);
+      labels.forEach((l) => l.classList.remove("right", "wrong"));
+      if (!sel) { empty++; return; }
+      const v = +sel.value;
+      if (v === q.c) ok++; else { wrong.push(i + 1); labels[v].classList.add("wrong"); }
+      labels[q.c].classList.add("right");
+    });
+    return { ok, empty, wrong };
+  }
+  function recordTest(id, ok, max, passPct) {
+    const p = P(), percent = Math.round((ok / max) * 100), passed = percent >= passPct;
+    const prev = p.tests[id];
+    p.tests[id] = { best: Math.max(prev ? prev.best : 0, percent), last: percent, attempts: (prev ? prev.attempts : 0) + 1, passed: !!(passed || (prev && prev.passed)), date: new Date().toISOString() };
+    return { percent, passed };
+  }
+  const ytId = (u) => (u.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/) || [])[1];
+
+  /* ---------- бүйір мәзір ---------- */
+  function sideNav(id, p) {
+    return C.modules.map((m) => `<h4>${m.icon} ОН ${m.code}</h4>${[m.intro].concat(m.lessons).map((x) => {
+      const xs = R.lessonStatus(x, p);
+      const ic = xs.passed ? '<span class="ok">✓</span>' : xs.unlocked ? `<span class="n">${x.intro ? "▶" : x.k}</span>` : '<span class="n">🔒</span>';
+      return `<a href="${link(x)}" class="${x.id === id ? "on" : ""} ${xs.unlocked ? "" : "lk"} ${x.intro ? "iv" : ""}">${ic}${x.intro ? "Бөлім бейнесабағы" : esc(x.title)}</a>`;
+    }).join("")}`).join("") + `<h4>★ Қорытынды</h4><a href="#/final" class="${R.finalOpen(p) ? "" : "lk"}"><span class="n">★</span>Қорытынды тест</a>`;
+  }
+
+  /* ---------- тақырып беті ---------- */
+  function lesson(id, step) {
+    if (!API.user) { location.hash = "#/login"; return; }
+    const l = IT.find((x) => x.id === id);
+    if (!l) return home();
+    const p = P(), st = R.lessonStatus(l, p);
+    const i = IT.indexOf(l), prev = IT[i - 1], next = IT[i + 1];
+    if (!st.unlocked) {
+      app.innerHTML = `<div class="content locked-page"><div style="font-size:60px">🔒</div><h1>${l.intro ? "ОН " + l.code + ": " + esc(l.moduleTitle) : l.n + ". " + esc(l.title)}</h1>
+        <p>Бұл ${l.intro ? "бөлім" : "тақырып"} әзірге жабық. Алдымен <a href="${link(prev)}"><b>${label(prev)}</b></a> толық аяқтаңыз${prev.intro ? " (бейнені кемінде " + CFG.VIDEO_DONE + "% көріңіз)" : ": теория, презентация, бейнесабақ, тренажер және тест (кемінде " + CFG.PASS_PERCENT + "%)"}.</p>
+        <p class="muted">Қажет болса, оқытушы бұл ${l.intro ? "бөлімді" : "тақырыпты"} сізге ашып бере алады.</p><a class="btn" href="${link(prev)}">← ${label(prev)}</a></div>`;
+      return;
+    }
+    const navbtns = `<div class="navbtns">
+          ${prev ? `<a class="btn o" href="${link(prev)}">← ${label(prev)}</a>` : "<span></span>"}
+          ${next ? (R.isUnlocked(next, p) ? `<a class="btn" href="${link(next)}">${label(next)} →</a>` : `<span class="muted">🔒 ${label(next)} осы ${l.intro ? "бейне көрілгенде" : "тақырыптың тесті тапсырылғанда"} ашылады</span>`)
+                 : `<a class="btn" href="#/final">Қорытынды тест →</a>`}</div>`;
+    const shell = (inner) => `<div class="lesson-wrap"><aside class="side" id="side">${sideNav(id, p)}</aside>
+      <article class="content"><button class="btn o sm side-toggle" id="sideBtn">☰ Тақырыптар</button>${inner}${navbtns}</article></div>`;
+
+    /* --- бөлімге кіріспе бейнесабақ --- */
+    if (l.intro) {
+      const m = C.modules[l.mi];
+      app.innerHTML = shell(`<div class="crumb">ОН ${m.code} · ${m.lessons.length} тақырып</div>
+        <h1>${m.icon} ${esc(m.title)}</h1>
+        <div class="meta"><span>🎬 Бөлімге кіріспе бейнесабақ</span>${st.passed ? `<span class="done-mark">✓ ${st.skipped && !st.s.video ? "Оқытушы өткізді" : "Көрілді"}</span>` : ""}${st.opened ? '<span class="tagb">🔓 Оқытушы ашқан</span>' : ""}</div>
+        <p>Бөлімнің тақырыптарына кіріспес бұрын бейнесабақты көріңіз. Бейнені алға тек көрілген жерге дейін айналдыруға болады; бөлімнің тақырыптары бейненің кемінде <b>${CFG.VIDEO_DONE}%</b>-ы көрілгенде ашылады.</p>
+        <div id="vbox"></div><div class="step-done" id="vdone"></div>
+        <h3>Бөлімнің тақырыптары</h3><ol class="intro-list">${m.lessons.map((x) => `<li><span class="code">${x.n}</span> ${esc(x.title)}</li>`).join("")}</ol>
+        ${m.pptx ? `<p><a class="btn o sm" href="${m.pptx}" download>⬇ Бөлімнің презентациясы (PPTX)</a></p>` : ""}`);
+      $("#sideBtn").onclick = () => $("#side").classList.toggle("show");
+      const showDone = () => { $("#vdone").innerHTML = `<span class="done-mark">✓ Бейнесабақ көрілді</span> <a class="btn" href="${link(next)}">${label(next)} →</a>`; };
+      if (st.s.video) showDone();
+      let was = st.s.video;
+      cleanup = Media.mountVideo($("#vbox"), l, P().video[id] || 0, (v) => {
+        const pp = P(); pp.video[id] = Math.max(pp.video[id] || 0, Math.round(v)); save();
+        if (!was && pp.video[id] >= CFG.VIDEO_DONE) { was = true; save(true); showDone(); }
+      }, l.video);
+      return;
+    }
+
+    if (!step) step = (R.STEPS.find((s) => !st.s[s.k]) || R.STEPS[0]).k;
+    if (step !== "task" && step !== "res" && !R.stepOpen(l, p, step)) step = R.STEPS.find((s) => !st.s[s.k]).k;
+
+    app.innerHTML = shell(`
+        <div class="crumb">ОН ${l.moduleCode}: ${esc(l.moduleTitle)}</div>
+        <h1><span class="code big">${l.n}</span> ${esc(l.title)}</h1>
+        <div class="meta"><span>⏱ 2 сағат</span><span>${esc(l.type)}</span>${st.passed ? `<span class="done-mark">✓ ${st.skipped && !st.s.test ? "Оқытушы өткізді" : "Аяқталды"}</span>` : ""}${st.opened ? '<span class="tagb">🔓 Оқытушы ашқан</span>' : ""}</div>
+        <div class="stepper">${R.STEPS.map((s, k) => {
+          const open = R.stepOpen(l, p, s.k), done = st.s[s.k];
+          return `<button data-s="${s.k}" class="${s.k === step ? "on" : ""} ${done ? "done" : ""}" ${open ? "" : "disabled"} title="${open ? "" : "Алдыңғы қадамды аяқтаңыз"}">
+            <span class="si">${done ? "✓" : open ? s.icon : "🔒"}</span><span>${k + 1}. ${s.name}${s.k === "video" && !done && st.s.videoPct ? ` <small>${st.s.videoPct}%</small>` : ""}</span></button>`;
+        }).join("")}
+          ${l.hasTask ? `<button data-s="task" class="extra ${step === "task" ? "on" : ""} ${st.s.task ? "done" : ""}"><span class="si">🛠</span><span>Практикум (А/В/С)</span></button>` : ""}
+          <button data-s="res" class="extra ${step === "res" ? "on" : ""}"><span class="si">🔗</span><span>Ресурстар</span></button></div>
+        <div id="pane"></div>`);
+    $("#sideBtn").onclick = () => $("#side").classList.toggle("show");
+    app.querySelectorAll(".stepper button").forEach((b) => (b.onclick = () => { if (!b.disabled) location.hash = `#/lesson/${id}/${b.dataset.s}`; }));
+    const pane = $("#pane");
+    const goNext = (k) => {
+      save(true);
+      const idx = R.STEPS.findIndex((s) => s.k === k), nx = R.STEPS[idx + 1];
+      location.hash = nx ? `#/lesson/${id}/${nx.k}` : `#/lesson/${id}/test`;
+      if (location.hash === `#/lesson/${id}/${k}`) route();
+    };
+
+    if (step === "theory") {
+      pane.innerHTML = `<div class="goal"><b>📋 Жоспар</b><ol>${l.plan.map((g) => `<li>${esc(g)}</li>`).join("")}</ol>${l.criterion ? `<p><b>Бағалау критерийі:</b> ${esc(l.criterion)}</p>` : ""}</div>
+        <div class="theory">${l.theory}</div>
+        ${l.self.length ? `<div class="selfq"><h2>❓ Өзін-өзі бақылауға арналған сұрақтар</h2><ol>${l.self.map((q) => `<li>${esc(q)}</li>`).join("")}</ol></div>` : ""}
+        <div id="endMark"></div>
+        <div class="step-done">${st.s.theory ? `<span class="done-mark">✓ Теория оқылды</span> <button class="btn" id="nx">Презентацияға өту →</button>`
+          : `<button class="btn" id="rd" disabled>✓ Теорияны оқыдым</button> <span class="muted" id="rdHint">Батырма теорияның соңына дейін оқығанда белсенді болады.</span>`}</div>`;
+      decorate(pane);
+      if (st.s.theory) $("#nx").onclick = () => goNext("theory");
+      else {
+        const t0 = Date.now(), minRead = Math.min(120, 20 + Math.round(l.theory.length / 120)) * 1000;
+        let reached = false;
+        const iv = setInterval(() => {
+          const m = $("#endMark"), b = $("#rd");
+          if (!m || !b) return clearInterval(iv);
+          if (!reached && m.getBoundingClientRect().top < window.innerHeight + 40) reached = true;
+          const left = Math.ceil((minRead - (Date.now() - t0)) / 1000);
+          if (reached && left <= 0) { b.disabled = false; $("#rdHint").textContent = ""; clearInterval(iv); }
+          else if (reached) $("#rdHint").textContent = `Мұқият оқыңыз… (${left} с)`;
+        }, 1000);
+        cleanup = () => clearInterval(iv);
+        $("#rd").onclick = () => { P().read[id] = new Date().toISOString(); goNext("theory"); };
+      }
+    } else if (step === "slides") {
+      const n = Media.buildSlides(l).length, m = C.modules[l.mi];
+      pane.innerHTML = `<div class="media-card"><div class="mc-ico">🖥️</div><div><h3>Тақырыптың интерактивті презентациясы</h3>
+        <p>${n} слайд. Пернетақтадағы → / ← немесе тышқанмен ауыстырыңыз. Қадам соңғы слайдқа жеткенде орындалады.</p>
+        <button class="btn" id="op">▶ Презентацияны ашу</button> ${st.s.slides ? `<span class="done-mark">✓ Көрілді</span> <button class="btn o" id="nx">Бейнесабаққа өту →</button>` : ""}
+        ${m.pptx ? `<p class="muted" style="font-size:13.5px;margin-top:12px">Қосымша: <a href="${m.pptx}" download>⬇ ОН ${m.code} бөлімінің PowerPoint презентациясы</a></p>` : ""}</div></div>`;
+      $("#op").onclick = () => Media.showSlides(l, () => { if (!P().slides[id]) { P().slides[id] = new Date().toISOString(); save(true); } });
+      if (st.s.slides) $("#nx").onclick = () => goNext("slides");
+      const onClose = () => { window.removeEventListener("media-closed", onClose); if (P().slides[id] && !st.s.slides) route(); };
+      window.addEventListener("media-closed", onClose);
+      cleanup = () => window.removeEventListener("media-closed", onClose);
+    } else if (step === "video") {
+      const vids = l.videos.filter((v) => ytId(v[1]));
+      const tabs = vids.map((v, k) => ({ name: v[0], url: v[1], k })).concat([{ name: "Платформаның анимациялық бейнесабағы", url: "", k: vids.length }]);
+      pane.innerHTML = `<p class="muted" style="font-size:14px">Төмендегі бейнелердің <b>кез келген бірін</b> кемінде ${CFG.VIDEO_DONE}% көріңіз. Бейне ашылмаса — басқасын немесе анимациялық бейнесабақты таңдаңыз.</p>
+        <div class="vtabs">${tabs.map((t) => `<button data-k="${t.k}">${t.url ? "▶" : "✨"} ${esc(t.name)}</button>`).join("")}</div>
+        <div id="vbox"></div><div class="step-done" id="vdone"></div>`;
+      const showDone = () => { $("#vdone").innerHTML = `<span class="done-mark">✓ Бейнесабақ көрілді</span> <button class="btn" id="nx">Тренажерға өту →</button>`; $("#nx").onclick = () => goNext("video"); };
+      if (st.s.video) showDone();
+      let wasDone = st.s.video, stop = null;
+      const play = (k) => {
+        if (stop) { try { stop(); } catch (e) { } }
+        app.querySelectorAll(".vtabs button").forEach((b) => b.classList.toggle("on", +b.dataset.k === k));
+        const t = tabs[k];
+        const vkey = t.url ? id + ":" + k : id + ":anim"; // әр бейненің өз прогресі
+        stop = Media.mountVideo($("#vbox"), l, P().video[vkey] || 0, (v) => {
+          const pp = P(); pp.video[vkey] = Math.max(pp.video[vkey] || 0, Math.round(v));
+          pp.video[id] = Math.max(pp.video[id] || 0, pp.video[vkey]); save();
+          if (!wasDone && pp.video[id] >= CFG.VIDEO_DONE) { wasDone = true; save(true); showDone(); }
+        }, t.url, () => { $("#vbox").insertAdjacentHTML("afterbegin", '<div class="note">Бұл бейне қазір ашылмады. Басқа бейнені таңдаңыз.</div>'); });
+      };
+      app.querySelectorAll(".vtabs button").forEach((b) => (b.onclick = () => play(+b.dataset.k)));
+      play(0);
+      cleanup = () => stop && stop();
+    } else if (step === "trainer") {
+      pane.innerHTML = `<div id="tbox"></div><div class="step-done" id="tdone"></div>`;
+      const showDone = () => { $("#tdone").innerHTML = `<button class="btn" id="nx">Тестке өту →</button>`; $("#nx").onclick = () => goNext("trainer"); };
+      if (st.s.trainer) showDone();
+      Trainers.mount($("#tbox"), l, P().trainers[id] || 0, (score) => {
+        const pp = P(); const was = (pp.trainers[id] || 0) >= 100;
+        pp.trainers[id] = Math.max(pp.trainers[id] || 0, score); save(true);
+        if (!was && score >= 100) showDone();
+      });
+    } else if (step === "task") {
+      const t = l.task;
+      pane.innerHTML = `<div class="task"><h3>🛠 ${esc(t.kind)}</h3>
+        ${t.goal ? `<p><b>Жұмыстың мақсаты:</b> ${esc(t.goal)}</p>` : ""}${t.tools ? `<p><b>Құрал-жабдықтар:</b> ${esc(t.tools)}</p>` : ""}
+        <div class="levels">${t.levels.map((lv, i) => `<div class="lvl lv${i}"><div class="lv-h"><b>${esc(lv[0])}</b><small>${esc(lv[1])}</small></div><ol>${lv[2].map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>`).join("")}</div>
+        ${t.control ? `<p><b>Бақылау сұрақтары:</b> ${esc(t.control)}</p>` : ""}
+        ${t.steps.length ? `<details class="doc"><summary>📌 Жұмысты орындауға нұсқаулар</summary><ol>${t.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${t.report ? `<p><b>Есеп беру нысаны:</b> ${esc(t.report)}</p>` : ""}</details>` : ""}
+        <p><b>Жауабыңызды, орындалған жұмыстың сілтемесін (Google Drive, CodePen, GitHub) осында сақтаңыз</b> — оқытушыға көрінеді:</p>
+        <textarea id="taskTxt" placeholder="Деңгейі (А/В/С), жауаптарыңыз немесе жұмыс сілтемесі...">${esc(P().tasks[id] || "")}</textarea>
+        <button class="btn" id="saveTask">💾 Сақтау</button> <span id="saved" class="ok-txt"></span></div>`;
+      $("#saveTask").onclick = () => { P().tasks[id] = $("#taskTxt").value.slice(0, 1500); save(true); $("#saved").textContent = "✓ Сақталды"; };
+    } else if (step === "res") {
+      pane.innerHTML = `<div class="task"><h3>🔗 Бейнесабақтар және онлайн-ресурстар</h3>
+        <ul class="res-list">${l.videos.map((v) => `<li>▶ <a href="${esc(v[1])}" target="_blank" rel="noopener">${esc(v[0])}</a></li>`).join("")}
+        ${l.resources.map((v) => `<li>🌐 <a href="${esc(v[1])}" target="_blank" rel="noopener">${esc(v[0])}</a></li>`).join("")}</ul></div>`;
+    } else if (step === "test") {
+      const t = P().tests[id];
+      pane.innerHTML = `<p>Тақырып тесті: ${l.quiz.length} сұрақ. Өту шегі — <b>${CFG.PASS_PERCENT}%</b>. Тесттен өткенде келесі тақырып ашылады.</p>
+        ${t ? `<div class="tip">Ең жақсы нәтиже: <b>${t.best}%</b> · әрекет саны: ${t.attempts}${t.passed ? " · ✅ өтті" : ""}</div>` : ""}
+        <div id="qz">${quizHtml(l.quiz, "q")}</div><button class="btn" id="chk">Тестті аяқтау</button><div id="res"></div>`;
+      $("#chk").onclick = () => {
+        const r = checkQuiz(pane, l.quiz, "q");
+        if (r.empty) { $("#res").innerHTML = `<div class="result bad">Барлық сұраққа жауап беріңіз (${r.empty} сұрақ бос).</div>`; return; }
+        const t = recordTest(id, r.ok, l.quiz.length, CFG.PASS_PERCENT);
+        $("#chk").disabled = true;
+        API.saveResult({ section: l.n + " тақырып", score: r.ok, max: l.quiz.length, percent: t.percent, passed: t.passed, wrong: r.wrong.join(", ") }).catch((e) => console.warn(e));
+        $("#res").innerHTML = t.passed
+          ? `<div class="result ok">🎉 Жарайсыз! ${r.ok}/${l.quiz.length} (${t.percent}%). Тақырып аяқталды. ${next ? `<a href="${link(next)}" class="btn">${label(next)} →</a>` : `<a href="#/final" class="btn">Қорытынды тест →</a>`}</div>`
+          : `<div class="result bad">${r.ok}/${l.quiz.length} (${t.percent}%). Өту шегі — ${CFG.PASS_PERCENT}%. Теорияны қайталап, қайта тапсырыңыз. <button class="btn o" onclick="location.reload()">Қайта тапсыру</button></div>`;
+      };
+    }
+  }
+
+  /* ---------- қорытынды тест: әр ОН-нан тең мөлшерде кездейсоқ сұрақтар ---------- */
+  function pickFinal() {
+    const by = {}; C.finalBank.forEach((q) => (by[q.on] = by[q.on] || []).push(q));
+    const per = Math.ceil(C.finalCount / Object.keys(by).length);
+    const sh = (a) => a.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    return Object.keys(by).flatMap((k) => sh(by[k]).slice(0, per)).slice(0, C.finalCount);
+  }
+  function finalTest() {
+    if (!API.user) { location.hash = "#/login"; return; }
+    const p = P();
+    if (!R.finalOpen(p)) {
+      app.innerHTML = `<div class="content locked-page"><div style="font-size:60px">🔒</div><h1>Қорытынды тестілеу</h1>
+        <p>Қорытынды тест барлық ${L.length} тақырып және бөлім бейнесабақтары аяқталғанда ашылады. Сіз ${passedCount()} тақырыпты аяқтадыңыз.</p><a class="btn" href="${link(current())}">Оқуды жалғастыру →</a></div>`;
+      return;
+    }
+    const qs = pickFinal(), t = p.tests.final;
+    app.innerHTML = `<article class="content narrow">
+      <div class="crumb">Қорытынды</div><h1>Қорытынды тестілеу</h1>
+      <div class="meta"><span>📝 ${qs.length} сұрақ (УМК тест жинағынан)</span><span>⏱ 60 минут</span><span>Өту шегі: ${CFG.FINAL_PASS_PERCENT}%</span></div>
+      ${t ? `<div class="tip">Ең жақсы нәтиже: <b>${t.best}%</b> · әрекет: ${t.attempts}${t.passed ? ' · ✅ өтті · <a href="#/cert">Сертификат</a>' : ""}</div>` : ""}
+      <div id="ft">${quizHtml(qs, "f")}</div>
+      <button class="btn" id="fchk">Тестті аяқтау</button><div id="fres"></div></article>`;
+    $("#fchk").onclick = () => {
+      const r = checkQuiz(app, qs, "f");
+      if (r.empty) { $("#fres").innerHTML = `<div class="result bad">${r.empty} сұрақ жауапсыз қалды.</div>`; return; }
+      const t = recordTest("final", r.ok, qs.length, CFG.FINAL_PASS_PERCENT);
+      $("#fchk").disabled = true;
+      API.saveResult({ section: "Қорытынды", score: r.ok, max: qs.length, percent: t.percent, passed: t.passed, wrong: r.wrong.join(", ") }).catch((e) => console.warn(e));
+      $("#fres").innerHTML = t.passed
+        ? `<div class="result ok">🎓 Құттықтаймыз! ${r.ok}/${qs.length} (${t.percent}%). <a class="btn" href="#/cert">Сертификатты алу →</a></div>`
+        : `<div class="result bad">${r.ok}/${qs.length} (${t.percent}%). Өту шегі — ${CFG.FINAL_PASS_PERCENT}%. <button class="btn o" onclick="location.reload()">Қайта тапсыру</button></div>`;
+    };
+  }
+
+  /* ---------- үлгерім ---------- */
+  function progress() {
+    if (!API.user) { location.hash = "#/login"; return; }
+    const p = P();
+    const cell = (ok, txt) => `<td class="${ok ? "c-ok" : "c-no"}">${txt || (ok ? "✓" : "—")}</td>`;
+    app.innerHTML = `<article class="content">
+      <h1>Менің үлгерімім</h1>
+      <p><b>${esc(API.user.surname)} ${esc(API.user.name)}</b> · тобы: <b>${esc(API.user.group)}</b> · логин: ${esc(API.user.login)}</p>
+      <div class="big-bar"><i style="width:${pct()}%"></i></div>
+      <p>${L.length} тақырыптың <b>${passedCount()}</b>-і аяқталды (${pct()}%). Қорытынды тест: <b>${p.tests.final ? p.tests.final.best + "%" + (p.tests.final.passed ? " ✅" : "") : "тапсырылмаған"}</b></p>
+      <div class="tbl-wrap"><table><tr><th>№</th><th>Тақырып</th>${R.STEPS.map((s) => `<th>${s.icon} ${s.name}</th>`).join("")}<th>🛠 Практикум</th></tr>
+      ${IT.map((l) => { const st = R.lessonStatus(l, p);
+        if (l.intro) return `<tr class="mod-row ${st.unlocked ? "" : "lk"}"><td>▶</td><td><a href="${link(l)}"><b>ОН ${l.code}. ${esc(l.moduleTitle)}</b> — бөлім бейнесабағы</a></td><td colspan="2"></td>${cell(st.s.video || st.skipped, st.s.videoPct ? st.s.videoPct + "%" : st.skipped ? "өткізілді" : "")}<td colspan="3"></td></tr>`;
+        return `<tr class="${st.unlocked ? "" : "lk"}"><td>${l.n}</td><td><a href="${link(l)}">${esc(l.title)}</a>${st.unlocked ? "" : " 🔒"}</td>
+        ${cell(st.s.theory)}${cell(st.s.slides)}${cell(st.s.video, st.s.videoPct ? st.s.videoPct + "%" : "")}${cell(st.s.trainer, st.s.trainerPct ? st.s.trainerPct + "%" : "")}
+        ${cell(st.s.test || st.skipped, st.s.testBest != null ? st.s.testBest + "%" : st.skipped ? "өткізілді" : "")}${cell(st.s.task)}</tr>`; }).join("")}</table></div>
+      ${p.tests.final && p.tests.final.passed ? '<p><a class="btn" href="#/cert">🎓 Сертификат</a></p>' : ""}
+      <p class="muted" style="font-size:14px">Аты-жөніңізді немесе тобыңызды өзгерту үшін оқытушыға хабарласыңыз.</p></article>`;
+  }
+
+  function cert() {
+    const p = P();
+    if (!API.user || !(p.tests.final && p.tests.final.passed)) {
+      app.innerHTML = `<div class="content"><h1>Сертификат әзір емес</h1><p>Барлық тақырыпты аяқтап, қорытынды тестті ${CFG.FINAL_PASS_PERCENT}%-дан жоғары тапсырыңыз.</p><a class="btn" href="#/progress">Үлгерімді қарау</a></div>`;
+      return;
+    }
+    const d = new Date(p.tests.final.date).toLocaleDateString("kk-KZ");
+    app.innerHTML = `<div class="cert"><div style="font-size:50px">💻</div><h1>СЕРТИФИКАТ</h1><p>Осы сертификат</p>
+      <div class="name">${esc(API.user.surname)} ${esc(API.user.name)}</div><p>(${esc(API.user.group)} тобы)</p>
+      <p>«<b>${C.title}</b>» пәні бойынша онлайн курсты (${C.hours} сағат, ${L.length} тақырып) толық аяқтап,<br>қорытынды тестті <b>${p.tests.final.best}%</b> нәтижемен тапсырғанын растайды.</p>
+      <div class="sig"><span>Күні: ${d}</span><span>Платформа әзірлеушісі: Худабай Бейбітжан</span></div></div>
+      <p class="noprint" style="text-align:center"><button class="btn" onclick="print()">🖨 Басып шығару / PDF</button></p>`;
+  }
+
+  /* ---------- маршрутизатор ---------- */
+  function setNav(r) { document.querySelectorAll(".topbar nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#/" + r)); }
+  function route() {
+    if (cleanup) { try { cleanup(); } catch (e) { } cleanup = null; }
+    const h = location.hash.replace(/^#\/?/, "").split("/");
+    $(".topbar nav").classList.remove("show");
+    setNav(h[0]);
+    if (h[0] === "lesson") lesson(h[1], h[2]);
+    else if (h[0] === "program") program();
+    else if (h[0] === "glossary") glossary();
+    else if (h[0] === "final") finalTest();
+    else if (h[0] === "progress") progress();
+    else if (h[0] === "cert") cert();
+    else if (h[0] === "login") API.user ? (location.hash = "#/") : auth();
+    else home();
+    window.scrollTo(0, 0);
+  }
+
+  $("#menuBtn").onclick = () => $(".topbar nav").classList.toggle("show");
+  window.addEventListener("hashchange", route);
+  API.loadSession();
+  userbox();
+  route();
+  // Оқытушы өзгерткен деректерді (ашылған тақырып, топ, аты-жөні) серверден алу
+  const refresh = () => API.refresh().then((changed) => { if (changed) { userbox(); const h = location.hash; if (!/\/(video|trainer|test|task)$/.test(h) && !/final|v\d/.test(h)) route(); } });
+  if (API.user) refresh();
+  setInterval(() => { if (API.user && !document.hidden) refresh(); }, 60000);
+})();

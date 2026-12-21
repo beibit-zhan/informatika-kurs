@@ -1,0 +1,200 @@
+// =====================================================================
+//  ОҚЫТУШЫ КАБИНЕТІ: статистика, студент/топ деректерін өзгерту, сабақты ашу/өткізу
+//  Әзірлеуші: Худабай Бейбітжан
+// =====================================================================
+(function () {
+  const C = window.COURSE, CFG = window.APP_CONFIG, R = window.Rules, L = R.LESSONS, IT = R.ITEMS, NI = R.INTROS.length;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const main = $('#tmain');
+  const KEY = 'inf_teacher_key';
+  const key = () => sessionStorage.getItem(KEY);
+  const N = L.length, NT = L.filter(l => l.hasTask).length;
+  let data = null, sortK = 'name', sortDir = 1, groupF = '', q = '';
+
+  const fmtDate = d => { if (!d) return '—'; const x = new Date(d); return isNaN(x) ? '—' : x.toLocaleString('kk-KZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const scoreCls = v => v === '' || v == null ? 's-no' : v >= 85 ? 's-hi' : v >= CFG.PASS_PERCENT ? 's-mid' : 's-lo';
+  const frac = (a, b) => `<span class="score ${a === b ? 's-hi' : a === 0 ? 's-lo' : 's-mid'}">${a}/${b}</span>`;
+
+  function enrich(u) {
+    const p = API.parseProgress(u.progress);
+    const st = L.map(l => R.lessonStatus(l, p));
+    const sti = IT.map(l => R.lessonStatus(l, p));
+    const intros = R.INTROS.filter(l => R.lessonStatus(l, p).s.video).length;
+    const cnt = k => st.filter(x => x.s[k]).length;
+    const tests = L.map(l => p.tests[l.id] ? p.tests[l.id].best : '');
+    const done = tests.filter(t => t !== '');
+    const avg = done.length ? Math.round(done.reduce((a, b) => a + b, 0) / done.length) : '';
+    const passed = st.filter(x => x.passed).length;
+    const cur = IT.find((l, i) => sti[i].unlocked && !sti[i].passed);
+    const steps = sti.reduce((a, x) => a + x.done, 0);
+    return Object.assign({}, u, { p, st, sti, intros, tests, avg, passed, read: cnt('theory'), slides: cnt('slides'), videos: cnt('video'), trainers: cnt('trainer'), tasks: cnt('task'),
+      current: cur ? (cur.intro ? 'ОН ' + cur.code + ' бейне' : cur.n) : (passed === N ? 'аяқтады' : '—'), curN: cur ? IT.indexOf(cur) : IT.length + 1,
+      final: p.tests.final ? p.tests.final.best : '', finalPass: !!(p.tests.final && p.tests.final.passed),
+      progress: Math.round(steps / (N * R.STEPS.length + NI) * 100), fullname: (u.surname || '') + ' ' + (u.name || '') });
+  }
+
+  function login(err) {
+    $('#tbox').innerHTML = '';
+    main.innerHTML = `<div class="auth card"><h2 style="margin-top:0">Оқытушы ретінде кіру</h2>${err ? `<div class="result bad">${esc(err)}</div>` : ''}
+      ${API.mode === 'local' ? `<div class="note" style="font-size:13.5px">Демо режим: тек осы браузерде тіркелген студенттер көрінеді. Барлық студентті көру үшін Google Таблицаны қосыңыз (README.md).</div>` : ''}
+      <form id="tf"><label>Оқытушы кілті<input type="password" name="k" required autocomplete="current-password"></label>
+      <button class="btn wide">Кіру</button></form></div>`;
+    $('#tf').onsubmit = e => { e.preventDefault(); sessionStorage.setItem(KEY, new FormData(e.target).get('k')); load(); };
+  }
+
+  async function load(reopen) {
+    if (!key()) return login();
+    if (!data) main.innerHTML = '<div class="content" style="text-align:center">Деректер жүктелуде…</div>';
+    try {
+      const r = await API.stats(key());
+      data = { users: r.users.map(enrich), results: r.results || [] };
+      render();
+      if (reopen) detail(data.users.find(u => u.login === reopen));
+    } catch (e) { sessionStorage.removeItem(KEY); data = null; login(e.message); }
+  }
+
+  async function act(fn, msg, reopen) {
+    try { await fn(); if (msg) toast(msg); await load(reopen); } catch (e) { alert(e.message); }
+  }
+  function toast(msg) {
+    const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
+  }
+
+  function render() {
+    $('#tbox').innerHTML = `${CFG.SHEET_URL ? `<a class="btn o sm" href="${esc(CFG.SHEET_URL)}" target="_blank" rel="noopener">📗 Google Таблица</a>` : ''}
+      <button class="btn o sm" id="rf">⟳ Жаңарту</button><button class="btn o sm" id="lo">Шығу</button>`;
+    $('#rf').onclick = () => load(); $('#lo').onclick = () => { sessionStorage.removeItem(KEY); data = null; login(); };
+    const groups = [...new Set(data.users.map(u => u.group))].filter(Boolean).sort();
+    const U = data.users.filter(u => (!groupF || u.group === groupF) && (!q || (u.fullname + ' ' + u.login).toLowerCase().includes(q)));
+    const n = U.length;
+    const av = U.filter(u => u.avg !== ''); const avgScore = av.length ? Math.round(av.reduce((a, u) => a + u.avg, 0) / av.length) + '%' : '—';
+    const active7 = U.filter(u => u.lastSeen && (Date.now() - new Date(u.lastSeen)) < 7 * 864e5).length;
+    const pctOf = k => n ? Math.round(U.reduce((a, u) => a + u[k], 0) / (n * N) * 100) : 0;
+
+    // Сабақтар бойынша: сабақ ашық студенттердің ішінде кім нені орындамады
+    const lessonStat = IT.map((l, i) => {
+      const open = U.filter(u => u.sti[i].unlocked);
+      const who = k => open.filter(u => !u.sti[i].s[k] && !u.sti[i].skipped).map(u => u.fullname);
+      return { l, open: open.length, passed: U.filter(u => u.sti[i].passed).length, theory: who('theory'), slides: who('slides'), video: who('video'), trainer: who('trainer'),
+        test: open.filter(u => !u.sti[i].passed).map(u => u.fullname), opened: U.filter(u => u.sti[i].opened || u.sti[i].skipped).length };
+    });
+    const whoCell = arr => `<td class="who ${arr.length ? 'has' : ''}" title="${esc(arr.join(', '))}">${arr.length ? `<b>${arr.length}</b>` : '0'}${arr.length ? `<div class="who-list">${arr.map(esc).join('<br>')}</div>` : ''}</td>`;
+
+    const sorted = U.slice().sort((a, b) => {
+      const v = (x, k) => k === 'name' ? x.fullname : k === 'group' ? String(x.group) + x.fullname : k === 'last' ? new Date(x.lastSeen || 0).getTime() : k === 'current' ? x.curN : (x[k] === '' ? -1 : x[k]);
+      const A = v(a, sortK), B = v(b, sortK);
+      return (typeof A === 'string' ? A.localeCompare(B, 'kk') : A - B) * sortDir;
+    });
+
+    main.innerHTML = `<h1>📊 Студенттер статистикасы</h1>
+      ${API.mode === 'local' ? '<div class="note">Демо режим (localStorage): Google Таблица қосылмаған, тек осы браузердің деректері көрінеді.</div>' : ''}
+      <div class="row toolbar"><select id="gf"><option value="">Барлық топтар (${groups.length})</option>${groups.map(g => `<option ${g === groupF ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+        ${groupF ? '<button class="btn o sm" id="rg">✏️ Топ атауын өзгерту</button>' : ''}
+        <input id="qs" placeholder="Аты-жөні / логин бойынша іздеу" value="${esc(q)}">
+        <button class="btn o sm" id="csv">⬇ CSV (Excel)</button></div>
+      <div class="kpis">
+        <div class="kpi"><span>Студенттер</span><b>${n}</b></div>
+        <div class="kpi"><span>Сабақ тесттерінің орташасы</span><b>${avgScore}</b></div>
+        <div class="kpi"><span>Курсты аяқтағандар</span><b>${U.filter(u => u.finalPass).length}</b></div>
+        <div class="kpi"><span>7 күнде белсенді</span><b>${active7}</b></div>
+        <div class="kpi"><span>📖 Теория (орташа)</span><b>${pctOf('read')}%</b></div>
+        <div class="kpi"><span>🖥️ Презентация</span><b>${pctOf('slides')}%</b></div>
+        <div class="kpi"><span>🎬 Бейнесабақ</span><b>${pctOf('videos')}%</b></div>
+        <div class="kpi"><span>🎞 Бөлім бейнелері</span><b>${n ? Math.round(U.reduce((a, u) => a + u.intros, 0) / (n * NI) * 100) : 0}%</b></div>
+        <div class="kpi"><span>🎮 Тренажер</span><b>${pctOf('trainers')}%</b></div></div>
+      <h2>Тақырыптар бойынша: кім нені орындамады</h2>
+      <p class="muted" style="margin-top:-6px">Сан — тақырыбы ашық, бірақ осы қадамды орындамаған студенттер саны (оқылмаған теория, көрілмеген презентация мен бейне, орындалмаған тренажер). Санды басып (немесе үстіне апарып) аты-жөндерін көріңіз.</p>
+      <div class="tbl-wrap"><table class="t-table"><tr><th>Тақырып</th><th>Ашық</th><th>✅ Аяқтады</th><th>📖 Теорияны оқымаған</th><th>🖥️ Презентацияны көрмеген</th><th>🎬 Бейнені көрмеген</th><th>🎮 Тренажерды орындамаған</th><th>✅ Тесттен өтпеген</th><th>🔓 Оқытушы ашқан/өткізген</th></tr>
+        ${lessonStat.map(x => x.l.intro ? `<tr class="mod-row"><td><b>🎬 ОН ${x.l.code}</b> — бөлім бейнесабағы</td><td>${x.open}</td><td>${x.passed}</td><td class="na">—</td><td class="na">—</td>${whoCell(x.video)}<td class="na">—</td><td class="na">—</td><td>${x.opened}</td></tr>`
+          : `<tr><td><b>${x.l.n}</b> ${esc(x.l.title)}</td><td>${x.open}</td><td>${x.passed}</td>${whoCell(x.theory)}${whoCell(x.slides)}${whoCell(x.video)}${whoCell(x.trainer)}${whoCell(x.test)}<td>${x.opened}</td></tr>`).join('')}</table></div>
+      <h2>Студенттер тізімі</h2><p class="muted" style="margin-top:-6px">Студентті басып: толық статистика, аты-жөнін/тобын өзгерту, тақырыпты/бөлімді ашу немесе өткізіп жіберу.</p>
+      <div class="tbl-wrap tall"><table class="t-table"><thead><tr>
+        ${[['#', '#'], ['name', 'Аты-жөні'], ['group', 'Тобы'], ['current', 'Қазіргі тақырып'], ['passed', 'Аяқталған'], ['intros', '🎞 Бөлім бейне'], ['read', '📖 Теория'], ['slides', '🖥️ Презент.'], ['videos', '🎬 Видео'], ['trainers', '🎮 Тренажер'], ['tasks', '🛠 Практикум'], ['avg', 'Тест орт.'], ['final', 'Қорытынды'], ['progress', 'Прогресс'], ['last', 'Соңғы кіру']]
+          .map(([k, l]) => `<th data-s="${k}">${l}${sortK === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
+        <tbody>${sorted.map((u, i) => `<tr data-u="${esc(u.login)}" class="click"><td>${i + 1}</td><td><b>${esc(u.fullname)}</b><br><small class="muted">${esc(u.login)}</small></td><td>${esc(u.group)}</td>
+          <td>${esc(u.current)}${Object.keys(u.p.unlocked).length ? ' 🔓' : ''}</td><td>${frac(u.passed, N)}</td><td>${frac(u.intros, NI)}</td><td>${frac(u.read, N)}</td><td>${frac(u.slides, N)}</td><td>${frac(u.videos, N)}</td><td>${frac(u.trainers, N)}</td><td>${frac(u.tasks, NT)}</td>
+          <td><span class="score ${scoreCls(u.avg)}">${u.avg === '' ? '—' : u.avg + '%'}</span></td><td><span class="score ${scoreCls(u.final)}">${u.final === '' ? '—' : u.final + '%'}</span></td>
+          <td style="min-width:100px"><div class="bar"><i style="width:${u.progress}%"></i></div><small>${u.progress}%</small></td><td><small>${fmtDate(u.lastSeen)}</small></td></tr>`).join('') || `<tr><td colspan="15" class="muted" style="padding:30px;text-align:center">Әзірге студенттер жоқ</td></tr>`}</tbody></table></div>
+      <h2>Соңғы тест нәтижелері</h2>
+      <div class="tbl-wrap" style="max-height:50vh"><table class="t-table"><tr><th>Уақыты</th><th>Аты-жөні</th><th>Тобы</th><th>Тақырып</th><th>Балл</th><th>%</th><th>Нәтиже</th><th>Қате сұрақтар №</th></tr>
+        ${data.results.filter(r => !groupF || r.group === groupF).slice().reverse().slice(0, 300).map(r => `<tr><td><small>${fmtDate(r.time)}</small></td><td>${esc(r.fullname)}</td><td>${esc(r.group)}</td><td>${esc(r.section)}</td><td>${r.score}/${r.max}</td>
+          <td><span class="score ${scoreCls(+r.percent)}">${r.percent}%</span></td><td>${String(r.passed) === 'true' || r.passed === true ? '✅ өтті' : '❌ өтпеді'}</td><td><small>${esc(r.wrong || '')}</small></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Әзірге нәтиже жоқ</td></tr>'}</table></div>`;
+
+    $('#gf').onchange = e => { groupF = e.target.value; render(); };
+    if ($('#rg')) $('#rg').onclick = () => {
+      const to = prompt(`«${groupF}» тобының жаңа атауы:`, groupF);
+      if (!to || to.trim().toUpperCase() === groupF) return;
+      const from = groupF; groupF = to.trim().toUpperCase();
+      act(() => API.renameGroup(key(), from, to.trim()), `Топ атауы өзгертілді: ${from} → ${groupF}`);
+    };
+    $('#qs').oninput = e => { q = e.target.value.toLowerCase(); clearTimeout(window._qt); window._qt = setTimeout(() => { render(); const i = $('#qs'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
+    $$('th[data-s]').forEach(th => th.onclick = () => { const k = th.dataset.s; if (k === '#') return; sortDir = sortK === k ? -sortDir : 1; sortK = k; render(); });
+    $$('tr[data-u]').forEach(tr => tr.onclick = () => detail(data.users.find(u => u.login === tr.dataset.u)));
+    $$('td.who.has').forEach(td => td.onclick = () => td.classList.toggle('open'));
+    $('#csv').onclick = () => exportCsv(sorted);
+  }
+
+  function detail(u) {
+    if (!u) { $('#modal').hidden = true; return; }
+    const res = data.results.filter(r => r.login === u.login);
+    const groups = [...new Set(data.users.map(x => x.group))].filter(Boolean).sort();
+    const yes = (b, t) => `<td class="${b ? 'c-ok' : 'c-no'}">${t || (b ? '✓' : '✗')}</td>`;
+    const row = (l, i) => {
+      const st = u.sti[i], s = st.s;
+      const state = st.passed ? (st.skipped && !s.test ? '<span class="tagb">⏭ өткізілді</span>' : '<span class="tagb ok">✅ аяқтады</span>') : !st.unlocked ? '<span class="tagb">🔒 жабық</span>' : '<span class="tagb cur">оқып жатыр</span>';
+      const btns = [];
+      if (i > 0) btns.push(st.opened ? `<button class="btn o sm" data-un="${l.id}">🔒 Жабу</button>` : !st.unlocked ? `<button class="btn sm" data-op="${l.id}">🔓 Ашу</button>` : '');
+      btns.push(st.skipped ? `<button class="btn o sm" data-unskip="${l.id}">↩ Өткізуді болдырмау</button>` : !(l.intro ? s.video : s.test) ? `<button class="btn o sm" data-skip="${l.id}" title="Аяқталды деп белгілеп, келесісін ашу">⏭ Өткізу</button>` : '');
+      if (l.intro) return `<tr class="mod-row"><td><b>🎬 ОН ${l.code}</b> — ${esc(l.moduleTitle)}<br>${state}${st.opened ? ' <span class="tagb">🔓 ашылған</span>' : ''}</td>
+        <td class="na">—</td><td class="na">—</td>${yes(s.video, s.videoPct + '%')}<td class="na">—</td><td class="na">—</td><td></td><td class="nowrap">${btns.join(' ')}</td></tr>`;
+      return `<tr><td><b>${l.n}</b> ${esc(l.title)}<br>${state}${st.opened ? ' <span class="tagb">🔓 ашылған</span>' : ''}</td>
+        ${yes(s.theory)}${yes(s.slides)}${yes(s.video, s.videoPct + '%')}${yes(s.trainer, s.trainerPct + '%')}
+        <td>${s.testBest != null ? `<span class="score ${scoreCls(s.testBest)}">${s.testBest}%</span> <small>(${u.p.tests[l.id].attempts})</small>` : '—'}</td>
+        <td>${l.hasTask ? (u.p.tasks[l.id] ? `<button class="btn o sm" data-task="${l.id}">👁 Көру</button>` : '—') : ''}</td>
+        <td class="nowrap">${btns.join(' ')}</td></tr>`;
+    };
+    $('#modalBox').innerHTML = `<div class="mhead"><h2>${esc(u.fullname)}</h2><button class="icon-btn" id="mc">✕</button></div>
+      <p class="muted">Логин: <b>${esc(u.login)}</b> · Тіркелген: ${fmtDate(u.registered)} · Соңғы кіру: ${fmtDate(u.lastSeen)} · Аяқталған: <b>${u.passed}/${N}</b> · Прогресс: <b>${u.progress}%</b></p>
+      <form id="ef" class="card editf"><b>Студент ақпаратын өзгерту</b>
+        <div class="row" style="align-items:flex-end">
+          <label>Тегі<input name="surname" value="${esc(u.surname)}" maxlength="40" required></label>
+          <label>Аты<input name="name" value="${esc(u.name)}" maxlength="40" required></label>
+          <label>Тобы<input name="group" value="${esc(u.group)}" maxlength="20" list="glist" required><datalist id="glist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
+          <button class="btn sm">💾 Сақтау</button></div></form>
+      <h3>Тақырыптар бойынша орындалуы</h3>
+      <p class="muted" style="margin-top:-6px;font-size:13.5px"><b>🔓 Ашу</b> — тақырыпты (немесе бөлім бейнесін) алдыңғысын аяқтамай-ақ ашады (студент қадамдарды өзі өтеді). <b>⏭ Өткізу</b> — аяқталды деп белгілейді, келесісі бірден ашылады. Студентте 1 минут ішінде немесе бетті жаңартқанда көрінеді.</p>
+      <div class="tbl-wrap"><table class="t-table"><tr><th>Тақырып</th><th>📖 Теория</th><th>🖥️ Презент.</th><th>🎬 Видео</th><th>🎮 Тренажер</th><th>✅ Тест</th><th>🛠 Практикум</th><th>Басқару</th></tr>
+        ${IT.map(row).join('')}
+        <tr><td><b>★ Қорытынды тест</b><br>${u.finalPass ? '<span class="tagb ok">✅ өтті</span>' : R.finalOpen(u.p) ? '<span class="tagb cur">ашық</span>' : '<span class="tagb">🔒 жабық</span>'}</td><td colspan="4"></td>
+          <td>${u.final === '' ? '—' : `<span class="score ${scoreCls(u.final)}">${u.final}%</span>`}</td><td></td>
+          <td>${u.p.unlocked.final ? '<button class="btn o sm" data-un="final">🔒 Жабу</button>' : R.allPassed(u.p) ? '' : '<button class="btn sm" data-op="final">🔓 Ашу</button>'}</td></tr></table></div>
+      <h3>Тест әрекеттері</h3><div class="tbl-wrap"><table class="t-table"><tr><th>Уақыты</th><th>Тақырып</th><th>Балл</th><th>%</th><th>Қате сұрақтар №</th></tr>
+      ${res.map(r => `<tr><td>${fmtDate(r.time)}</td><td>${esc(r.section)}</td><td>${r.score}/${r.max}</td><td><span class="score ${scoreCls(+r.percent)}">${r.percent}%</span></td><td><small>${esc(r.wrong || '')}</small></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Әзірге тест тапсырмаған</td></tr>'}</table></div>
+      <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn o sm danger" id="del">Студентті жою</button></div>`;
+    $('#modal').hidden = false;
+    $('#mc').onclick = () => $('#modal').hidden = true;
+    $('#ef').onsubmit = e => { e.preventDefault(); act(() => API.updateUser(key(), u.login, Object.fromEntries(new FormData(e.target).entries())), 'Студент ақпараты сақталды', u.login); };
+    const lname = id => { if (id === 'final') return 'Қорытынды тест'; const x = IT.find(l => l.id === id); return x.intro ? 'ОН ' + x.code + ' бейнесабағы' : x.n + ' тақырып'; };
+    $$('[data-op]').forEach(b => b.onclick = () => { if (confirm(`${u.fullname}: «${lname(b.dataset.op)}» ашылсын ба?`)) act(() => API.setUnlock(key(), u.login, b.dataset.op, true), lname(b.dataset.op) + ' ашылды', u.login); });
+    $$('[data-un]').forEach(b => b.onclick = () => act(() => API.setUnlock(key(), u.login, b.dataset.un, false), lname(b.dataset.un) + ' қайта жабылды', u.login));
+    $$('[data-skip]').forEach(b => b.onclick = () => { if (confirm(`${u.fullname}: «${lname(b.dataset.skip)}» өткізіліп (аяқталды деп белгіленіп), келесісі ашылсын ба?`)) act(() => API.setUnlock(key(), u.login, b.dataset.skip + ':skip', true), lname(b.dataset.skip) + ' өткізілді', u.login); });
+    $$('[data-unskip]').forEach(b => b.onclick = () => act(() => API.setUnlock(key(), u.login, b.dataset.unskip + ':skip', false), 'Өткізу болдырылмады', u.login));
+    $$('[data-task]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.task); alert(`${u.fullname} — ${l.n} тақырып практикумы:\n\n${u.p.tasks[l.id]}`); });
+    $('#del').onclick = () => { if (confirm(`${u.fullname} студентін жоюға сенімдісіз бе? Оның прогресі өшеді.`)) { $('#modal').hidden = true; act(() => API.deleteUser(key(), u.login), 'Студент жойылды'); } };
+  }
+  $('#modal').onclick = e => { if (e.target.id === 'modal') $('#modal').hidden = true; };
+
+  function exportCsv(U) {
+    const head = ['№', 'Тегі', 'Аты', 'Тобы', 'Логин', 'Қазіргі тақырып', `Аяқталған (/${N})`, `Бөлім бейнесі (/${NI})`, `Теория (/${N})`, `Презентация (/${N})`, `Видео (/${N})`, `Тренажер (/${N})`, `Практикум (/${NT})`,
+      ...L.map(l => l.n + ' тест %'), 'Тест орташа %', 'Қорытынды %', 'Прогресс %', 'Оқытушы ашқан', 'Соңғы кіру'];
+    const rows = U.map((u, i) => [i + 1, u.surname, u.name, u.group, u.login, u.current, u.passed, u.intros, u.read, u.slides, u.videos, u.trainers, u.tasks, ...u.tests, u.avg, u.final, u.progress, Object.keys(u.p.unlocked).join(' '), fmtDate(u.lastSeen)]);
+    const csv = '\ufeff' + [head, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `informatika_statistika_${groupF || 'barlygy'}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  }
+
+  load();
+})();
