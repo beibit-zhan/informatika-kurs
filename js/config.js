@@ -8,7 +8,7 @@ window.APP_CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbzZ8ATRK0BSVSAOHbNz5ZAynx_eZHEpPmqhTIj4iRRrZls-ukwP99Ji_oe-e4MpkVT_9w/exec",
 
   // Оқытушыға Google Таблицаның сілтемесі (міндетті емес)
-  SHEET_URL: "",
+  SHEET_URL: "https://docs.google.com/spreadsheets/d/1P1fDIjR7mW9qkdLbe0kcn3waVULLKa3wu2KWFew6zZU/edit",
 
   // Тақырып тестінен өту шегі (%) — келесі тақырып осыдан кейін ашылады
   PASS_PERCENT: 60,
