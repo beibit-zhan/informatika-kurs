@@ -5,7 +5,7 @@
 window.APP_CONFIG = {
   // Google Apps Script веб-қосымшасының URL мекенжайы (README.md → 1-бөлім).
   // Бос қалса, платформа демо режимде: деректер тек осы браузерде сақталады.
-  API_URL: "",
+  API_URL: "https://script.google.com/macros/s/AKfycbzZ8ATRK0BSVSAOHbNz5ZAynx_eZHEpPmqhTIj4iRRrZls-ukwP99Ji_oe-e4MpkVT_9w/exec",
 
   // Оқытушыға Google Таблицаның сілтемесі (міндетті емес)
   SHEET_URL: "",
