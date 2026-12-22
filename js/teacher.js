@@ -49,6 +49,8 @@
     if (!data) main.innerHTML = '<div class="content" style="text-align:center">Деректер жүктелуде…</div>';
     try {
       const r = await API.stats(key());
+      // Таблица цифрлық логинді санға айналдырады — мәтінге қайтарамыз
+      r.users.forEach(u => u.login = String(u.login)); (r.results || []).forEach(x => x.login = String(x.login));
       data = { users: r.users.map(enrich), results: r.results || [] };
       render();
       if (reopen) detail(data.users.find(u => u.login === reopen));
@@ -142,11 +144,17 @@
     const res = data.results.filter(r => r.login === u.login);
     const groups = [...new Set(data.users.map(x => x.group))].filter(Boolean).sort();
     const yes = (b, t) => `<td class="${b ? 'c-ok' : 'c-no'}">${t || (b ? '✓' : '✗')}</td>`;
+    // бөлімнің (ОН) барлық элементі: кіріспе бейне + тақырыптар
+    const secIdx = l => IT.map((x, j) => x.mi === l.mi ? j : -1).filter(j => j >= 0);
     const row = (l, i) => {
       const st = u.sti[i], s = st.s;
       const state = st.passed ? (st.skipped && !s.test ? '<span class="tagb">⏭ өткізілді</span>' : '<span class="tagb ok">✅ аяқтады</span>') : !st.unlocked ? '<span class="tagb">🔒 жабық</span>' : '<span class="tagb cur">оқып жатыр</span>';
       const btns = [];
-      if (i > 0) btns.push(st.opened ? `<button class="btn o sm" data-un="${l.id}">🔒 Жабу</button>` : !st.unlocked ? `<button class="btn sm" data-op="${l.id}">🔓 Ашу</button>` : '');
+      if (l.intro) {
+        const sec = secIdx(l);
+        if (sec.some(j => !u.sti[j].unlocked)) btns.push(`<button class="btn sm" data-opsec="${l.id}" title="Бейнесі мен барлық тақырыбын ашу">🔓 Бөлімді ашу</button>`);
+        if (sec.some(j => u.sti[j].opened)) btns.push(`<button class="btn o sm" data-unsec="${l.id}">🔒 Бөлімді жабу</button>`);
+      } else if (i > 0) btns.push(st.opened ? `<button class="btn o sm" data-un="${l.id}">🔒 Жабу</button>` : !st.unlocked ? `<button class="btn sm" data-op="${l.id}">🔓 Ашу</button>` : '');
       btns.push(st.skipped ? `<button class="btn o sm" data-unskip="${l.id}">↩ Өткізуді болдырмау</button>` : !(l.intro ? s.video : s.test) ? `<button class="btn o sm" data-skip="${l.id}" title="Аяқталды деп белгілеп, келесісін ашу">⏭ Өткізу</button>` : '');
       if (l.intro) return `<tr class="mod-row"><td><b>🎬 ОН ${l.code}</b> — ${esc(l.moduleTitle)}<br>${state}${st.opened ? ' <span class="tagb">🔓 ашылған</span>' : ''}</td>
         <td class="na">—</td><td class="na">—</td>${yes(s.video, s.videoPct + '%')}<td class="na">—</td><td class="na">—</td><td></td><td class="nowrap">${btns.join(' ')}</td></tr>`;
@@ -165,7 +173,7 @@
           <label>Тобы<input name="group" value="${esc(u.group)}" maxlength="20" list="glist" required><datalist id="glist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
           <button class="btn sm">💾 Сақтау</button></div></form>
       <h3>Тақырыптар бойынша орындалуы</h3>
-      <p class="muted" style="margin-top:-6px;font-size:13.5px"><b>🔓 Ашу</b> — тақырыпты (немесе бөлім бейнесін) алдыңғысын аяқтамай-ақ ашады (студент қадамдарды өзі өтеді). <b>⏭ Өткізу</b> — аяқталды деп белгілейді, келесісі бірден ашылады. Студентте 1 минут ішінде немесе бетті жаңартқанда көрінеді.</p>
+      <p class="muted" style="margin-top:-6px;font-size:13.5px"><b>🔓 Бөлімді ашу</b> — бөлімнің бейнесі мен барлық тақырыбын ашады. <b>🔓 Ашу</b> — бір тақырыпты алдыңғысын аяқтамай-ақ ашады (студент қадамдарды өзі өтеді). <b>⏭ Өткізу</b> — аяқталды деп белгілейді, келесісі бірден ашылады. Студентте 1 минут ішінде немесе бетті жаңартқанда көрінеді.</p>
       <div class="tbl-wrap"><table class="t-table topics"><tr><th>Тақырып</th><th>📖 Теория</th><th>🖥️ Презент.</th><th>🎬 Видео</th><th>🎮 Тренажер</th><th>✅ Тест</th><th>🛠 Практикум</th><th>Басқару</th></tr>
         ${IT.map(row).join('')}
         <tr><td><b>★ Қорытынды тест</b><br>${u.finalPass ? '<span class="tagb ok">✅ өтті</span>' : R.finalOpen(u.p) ? '<span class="tagb cur">ашық</span>' : '<span class="tagb">🔒 жабық</span>'}</td><td colspan="4"></td>
@@ -179,6 +187,18 @@
     $('#ef').onsubmit = e => { e.preventDefault(); act(() => API.updateUser(key(), u.login, Object.fromEntries(new FormData(e.target).entries())), 'Студент ақпараты сақталды', u.login); };
     const lname = id => { if (id === 'final') return 'Қорытынды тест'; const x = IT.find(l => l.id === id); return x.intro ? 'ОН ' + x.code + ' бейнесабағы' : x.n + ' тақырып'; };
     $$('[data-op]').forEach(b => b.onclick = () => { if (confirm(`${u.fullname}: «${lname(b.dataset.op)}» ашылсын ба?`)) act(() => API.setUnlock(key(), u.login, b.dataset.op, true), lname(b.dataset.op) + ' ашылды', u.login); });
+    const section = (id, open) => async () => {
+      const l = IT.find(x => x.id === id);
+      for (const j of secIdx(l)) if (u.sti[j].opened !== open) await API.setUnlock(key(), u.login, IT[j].id, open);
+    };
+    const secBtn = (b, id, open) => {
+      const l = IT.find(x => x.id === id);
+      if (open && !confirm(`${u.fullname}: ОН ${l.code} бөлімі түгел (бейнесі мен барлық тақырыбы) ашылсын ба?`)) return;
+      b.disabled = true; b.textContent = 'Күте тұрыңыз…';
+      act(section(id, open), `ОН ${l.code} бөлімі ${open ? 'ашылды' : 'қайта жабылды'}`, u.login);
+    };
+    $$('[data-opsec]').forEach(b => b.onclick = () => secBtn(b, b.dataset.opsec, true));
+    $$('[data-unsec]').forEach(b => b.onclick = () => secBtn(b, b.dataset.unsec, false));
     $$('[data-un]').forEach(b => b.onclick = () => act(() => API.setUnlock(key(), u.login, b.dataset.un, false), lname(b.dataset.un) + ' қайта жабылды', u.login));
     $$('[data-skip]').forEach(b => b.onclick = () => { if (confirm(`${u.fullname}: «${lname(b.dataset.skip)}» өткізіліп (аяқталды деп белгіленіп), келесісі ашылсын ба?`)) act(() => API.setUnlock(key(), u.login, b.dataset.skip + ':skip', true), lname(b.dataset.skip) + ' өткізілді', u.login); });
     $$('[data-unskip]').forEach(b => b.onclick = () => act(() => API.setUnlock(key(), u.login, b.dataset.unskip + ':skip', false), 'Өткізу болдырылмады', u.login));

@@ -440,7 +440,7 @@
   userbox();
   route();
   // Оқытушы өзгерткен деректерді (ашылған тақырып, топ, аты-жөні) серверден алу
-  const refresh = () => API.refresh().then((changed) => { if (changed) { userbox(); const h = location.hash; if (!/\/(video|trainer|test|task)$/.test(h) && !/final|v\d/.test(h)) route(); } });
+  const refresh = () => API.refresh().then((changed) => { if (changed) { userbox(); const h = location.hash; if (document.querySelector(".locked-page") || (!/\/(video|trainer|test|task)$/.test(h) && !/final|v\d/.test(h))) route(); } });
   if (API.user) refresh();
   setInterval(() => { if (API.user && !document.hidden) refresh(); }, 60000);
 })();
