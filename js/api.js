@@ -93,13 +93,22 @@
       const p = parseP(x.progress);
       if (d.open) p.unlocked[d.section] = new Date().toISOString(); else delete p.unlocked[d.section];
       x.progress = p; this._save(u); return { ok: true, unlocked: p.unlocked };
+    },
+    async unlockGroup(d) {
+      this._key(d); const u = this._users(); let n = 0;
+      Object.values(u).filter(x => String(x.group) === d.group).forEach(x => {
+        const p = parseP(x.progress);
+        d.sections.forEach(s => { if (!d.open) delete p.unlocked[s]; else if (!p.unlocked[s]) p.unlocked[s] = new Date().toISOString(); });
+        x.progress = p; n++;
+      });
+      this._save(u); return { ok: true, changed: n };
     }
   };
   function strip(x) { const c = Object.assign({}, x); delete c.hash; return c; }
 
   // ---------- Google Apps Script режимі ----------
   const remote = {};
-  ['register', 'login', 'me', 'saveProgress', 'saveResult', 'stats', 'deleteUser', 'updateUser', 'renameGroup', 'setUnlock'].forEach(action => {
+  ['register', 'login', 'me', 'saveProgress', 'saveResult', 'stats', 'deleteUser', 'updateUser', 'renameGroup', 'setUnlock', 'unlockGroup'].forEach(action => {
     remote[action] = async (d) => {
       const res = await fetch(CFG.API_URL, {
         method: 'POST',
@@ -188,7 +197,8 @@
     deleteUser(key, target) { return backend.deleteUser({ key, target }); },
     updateUser(key, target, data) { return backend.updateUser(Object.assign({ key, target }, data)); },
     renameGroup(key, from, to) { return backend.renameGroup({ key, from, to }); },
-    setUnlock(key, target, section, open) { return backend.setUnlock({ key, target, section, open }); }
+    setUnlock(key, target, section, open) { return backend.setUnlock({ key, target, section, open }); },
+    unlockGroup(key, group, sections, open) { return backend.unlockGroup({ key, group, sections, open }); }
   };
   window.API = API;
 })();

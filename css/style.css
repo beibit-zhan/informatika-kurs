@@ -433,3 +433,9 @@ tr.mod-row td{background:#fffbeb}
 .t-table.topics th:first-child{left:0;z-index:2}
 .t-table.topics .mod-row td:first-child{background:#fffbeb}
 @media(max-width:700px){.t-table.topics td:first-child{min-width:150px;font-size:12.5px}}
+
+/* Топқа бөлім ашу, бөлім сүзгісі */
+.gopen{padding:16px 18px;margin-bottom:16px}
+.gopen .toolbar{margin:10px 0 0}
+.gopen p{margin:10px 0 0;font-size:13.5px}
+.toolbar select{max-width:min(380px,100%)}

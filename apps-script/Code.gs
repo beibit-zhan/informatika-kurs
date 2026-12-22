@@ -42,7 +42,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     const d = JSON.parse(e.postData.contents);
-    const fn = { register, login, me, saveProgress, saveResult, stats, deleteUser, updateUser, renameGroup, setUnlock }[d.action];
+    const fn = { register, login, me, saveProgress, saveResult, stats, deleteUser, updateUser, renameGroup, setUnlock, unlockGroup }[d.action];
     if (!fn) return json({ error: 'Белгісіз әрекет' });
     return json(fn(d));
   } catch (err) {
@@ -218,6 +218,26 @@ function renameGroup(d) {
     const g = rs.getRange(2, 4, rs.getLastRow() - 1, 1).getValues();
     rs.getRange(2, 4, g.length, 1).setValues(g.map(r => [String(r[0]) === from ? to : r[0]]));
   }
+  return { ok: true, changed: n };
+}
+
+/** Оқытушы: бүкіл топқа бөлімді (мысалы, ["v4","l10","l11","l12"]) бірден ашу немесе қайта жабу */
+function unlockGroup(d) {
+  checkKey(d);
+  const group = String(d.group || ''), secs = d.sections || [];
+  if (!group) throw new Error('Топ атауы бос');
+  if (!secs.length || !secs.every(s => /^[lv]\d{1,2}$/.test(s))) throw new Error('Сабақ коды қате');
+  const sh = sheet(SH_USERS), now = new Date().toISOString();
+  let n = 0;
+  allUsers().forEach((v, i) => {
+    if (String(v[COL['Тобы']]) !== group) return;
+    const p = parseProgress(v[COL['Прогресс (JSON)']]);
+    secs.forEach(s => { if (!d.open) delete p.unlocked[s]; else if (!p.unlocked[s]) p.unlocked[s] = now; });
+    sh.getRange(i + 2, COL['Прогресс (JSON)'] + 1).setValue(JSON.stringify(p));
+    sh.getRange(i + 2, COL['Оқытушы ашқан'] + 1).setValue(Object.keys(p.unlocked).join(', '));
+    n++;
+  });
+  SpreadsheetApp.flush();
   return { ok: true, changed: n };
 }
 
