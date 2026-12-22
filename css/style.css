@@ -424,3 +424,12 @@ tr.mod-row td{background:#fffbeb}
   .stats2{grid-template-columns:repeat(3,1fr)}.flow2{grid-template-columns:repeat(3,1fr);row-gap:20px}
   .g-i{grid-template-columns:1fr}.nc-q{min-width:0}
 }
+
+/* ---------- Оқытушы кестелері: тақырып атауы бірнеше жолға бөлінеді, бағандар экранға сыяды ---------- */
+.t-table th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.t-table.topics{width:100%}
+.t-table th,.t-table td{padding-left:7px;padding-right:7px}
+.t-table.topics td:first-child{white-space:normal;min-width:230px;position:sticky;left:0;background:#fff}
+.t-table.topics th:first-child{left:0;z-index:2}
+.t-table.topics .mod-row td:first-child{background:#fffbeb}
+@media(max-width:700px){.t-table.topics td:first-child{min-width:150px;font-size:12.5px}}

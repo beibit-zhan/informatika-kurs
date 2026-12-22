@@ -107,7 +107,7 @@
         <div class="kpi"><span>🎮 Тренажер</span><b>${pctOf('trainers')}%</b></div></div>
       <h2>Тақырыптар бойынша: кім нені орындамады</h2>
       <p class="muted" style="margin-top:-6px">Сан — тақырыбы ашық, бірақ осы қадамды орындамаған студенттер саны (оқылмаған теория, көрілмеген презентация мен бейне, орындалмаған тренажер). Санды басып (немесе үстіне апарып) аты-жөндерін көріңіз.</p>
-      <div class="tbl-wrap"><table class="t-table"><tr><th>Тақырып</th><th>Ашық</th><th>✅ Аяқтады</th><th>📖 Теорияны оқымаған</th><th>🖥️ Презентацияны көрмеген</th><th>🎬 Бейнені көрмеген</th><th>🎮 Тренажерды орындамаған</th><th>✅ Тесттен өтпеген</th><th>🔓 Оқытушы ашқан/өткізген</th></tr>
+      <div class="tbl-wrap"><table class="t-table topics"><tr><th>Тақырып</th><th>Ашық</th><th>✅ Аяқтады</th><th>📖 Теорияны оқымаған</th><th>🖥️ Презентацияны көрмеген</th><th>🎬 Бейнені көрмеген</th><th>🎮 Тренажерды орындамаған</th><th>✅ Тесттен өтпеген</th><th>🔓 Оқытушы ашқан/өткізген</th></tr>
         ${lessonStat.map(x => x.l.intro ? `<tr class="mod-row"><td><b>🎬 ОН ${x.l.code}</b> — бөлім бейнесабағы</td><td>${x.open}</td><td>${x.passed}</td><td class="na">—</td><td class="na">—</td>${whoCell(x.video)}<td class="na">—</td><td class="na">—</td><td>${x.opened}</td></tr>`
           : `<tr><td><b>${x.l.n}</b> ${esc(x.l.title)}</td><td>${x.open}</td><td>${x.passed}</td>${whoCell(x.theory)}${whoCell(x.slides)}${whoCell(x.video)}${whoCell(x.trainer)}${whoCell(x.test)}<td>${x.opened}</td></tr>`).join('')}</table></div>
       <h2>Студенттер тізімі</h2><p class="muted" style="margin-top:-6px">Студентті басып: толық статистика, аты-жөнін/тобын өзгерту, тақырыпты/бөлімді ашу немесе өткізіп жіберу.</p>
@@ -166,7 +166,7 @@
           <button class="btn sm">💾 Сақтау</button></div></form>
       <h3>Тақырыптар бойынша орындалуы</h3>
       <p class="muted" style="margin-top:-6px;font-size:13.5px"><b>🔓 Ашу</b> — тақырыпты (немесе бөлім бейнесін) алдыңғысын аяқтамай-ақ ашады (студент қадамдарды өзі өтеді). <b>⏭ Өткізу</b> — аяқталды деп белгілейді, келесісі бірден ашылады. Студентте 1 минут ішінде немесе бетті жаңартқанда көрінеді.</p>
-      <div class="tbl-wrap"><table class="t-table"><tr><th>Тақырып</th><th>📖 Теория</th><th>🖥️ Презент.</th><th>🎬 Видео</th><th>🎮 Тренажер</th><th>✅ Тест</th><th>🛠 Практикум</th><th>Басқару</th></tr>
+      <div class="tbl-wrap"><table class="t-table topics"><tr><th>Тақырып</th><th>📖 Теория</th><th>🖥️ Презент.</th><th>🎬 Видео</th><th>🎮 Тренажер</th><th>✅ Тест</th><th>🛠 Практикум</th><th>Басқару</th></tr>
         ${IT.map(row).join('')}
         <tr><td><b>★ Қорытынды тест</b><br>${u.finalPass ? '<span class="tagb ok">✅ өтті</span>' : R.finalOpen(u.p) ? '<span class="tagb cur">ашық</span>' : '<span class="tagb">🔒 жабық</span>'}</td><td colspan="4"></td>
           <td>${u.final === '' ? '—' : `<span class="score ${scoreCls(u.final)}">${u.final}%</span>`}</td><td></td>
