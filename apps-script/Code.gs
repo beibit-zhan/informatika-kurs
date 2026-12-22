@@ -221,13 +221,13 @@ function renameGroup(d) {
   return { ok: true, changed: n };
 }
 
-/** Оқытушы: сабақты ашу ("l5"), өткізіп жіберу ("l5:skip"), қорытынды тестті ашу ("final") немесе қайта жабу */
+/** Оқытушы: сабақты ("l5") немесе бөлім бейнесін ("v2") ашу, өткізіп жіберу ("l5:skip"), қорытынды тестті ашу ("final") немесе қайта жабу */
 function setUnlock(d) {
   checkKey(d);
   const u = findUser(d.target);
   if (!u) throw new Error('Студент табылмады');
   const sec = String(d.section || '');
-  if (!/^(l\d{1,2}(:skip)?|final)$/.test(sec)) throw new Error('Сабақ коды қате');
+  if (!/^([lv]\d{1,2}(:skip)?|final)$/.test(sec)) throw new Error('Сабақ коды қате');
   const p = parseProgress(u.values[COL['Прогресс (JSON)']]);
   if (d.open) p.unlocked[sec] = new Date().toISOString(); else delete p.unlocked[sec];
   const sh = sheet(SH_USERS);
