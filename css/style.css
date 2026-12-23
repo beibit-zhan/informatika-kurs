@@ -439,3 +439,8 @@ tr.mod-row td{background:#fffbeb}
 .gopen .toolbar{margin:10px 0 0}
 .gopen p{margin:10px 0 0;font-size:13.5px}
 .toolbar select{max-width:min(380px,100%)}
+.filters{align-items:flex-end}
+.filters label{font-size:13px;font-weight:600;color:var(--mut);max-width:min(380px,100%)}
+.filters label select,.filters label input{display:block;margin-top:4px;max-width:100%;font-weight:400;color:#0f172a}
+.t-table.groups{width:100%}
+@media(max-width:700px){.filters label,.filters label select,.filters label input{width:100%;min-width:0;max-width:none}.filters label{max-width:none}}

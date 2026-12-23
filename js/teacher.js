@@ -107,6 +107,8 @@
       <button class="btn o sm" id="rf">⟳ Жаңарту</button><button class="btn o sm" id="lo">Шығу</button>`;
     $('#rf').onclick = () => load(); $('#lo').onclick = () => { sessionStorage.removeItem(KEY); data = null; login(); };
     const groups = [...new Set(data.users.map(u => u.group))].filter(Boolean).sort();
+    if (groupF && !groups.includes(groupF)) groupF = '';
+    const gCount = g => data.users.filter(u => u.group === g).length;
     const U = data.users.filter(u => (!groupF || u.group === groupF) && (!q || (u.fullname + ' ' + u.login).toLowerCase().includes(q)));
     const S = scopeOf(modF), N = S.N, NI = S.NI, NT = S.NT;
     U.forEach((u, i) => U[i] = scoped(u, S));
@@ -131,13 +133,24 @@
       return (typeof A === 'string' ? A.localeCompare(B, 'kk') : A - B) * sortDir;
     });
 
+    // Топтарды салыстыру: тек «Барлық топтар» таңдалғанда
+    const groupRow = g => {
+      const G = data.users.filter(u => u.group === g).map(u => scoped(u, S)), k = G.length;
+      const pct = (f, all) => { const v = Math.round(G.reduce((a, u) => a + u[f], 0) / (k * all) * 100); return `<td><span class="score ${v >= 85 ? 's-hi' : v >= 40 ? 's-mid' : 's-lo'}">${v}%</span></td>`; };
+      const t = G.filter(u => u.avg !== ''), avg = t.length ? Math.round(t.reduce((a, u) => a + u.avg, 0) / t.length) : '';
+      return `<tr data-g="${esc(g)}" class="click"><td><b>${esc(g)}</b></td><td>${k}</td>${pct('intros', NI)}${pct('read', N)}${pct('slides', N)}${pct('videos', N)}${pct('trainers', N)}
+        <td><span class="score ${scoreCls(avg)}">${avg === '' ? '—' : avg + '%'}</span></td>${pct('passed', N)}${pct('progress', 100)}</tr>`;
+    };
+    const groupTable = groupF || groups.length < 2 ? '' : `<h2>Топтар бойынша</h2><p class="muted" style="margin-top:-6px">Топ бойынша орташа орындалу. Топты бассаңыз, бүкіл статистика тек сол топ бойынша шығады.</p>
+      <div class="tbl-wrap"><table class="t-table groups"><tr><th>Топ</th><th>Студент</th><th>🎞 Бөлім бейне</th><th>📖 Теория</th><th>🖥️ Презент.</th><th>🎬 Видео</th><th>🎮 Тренажер</th><th>Тест орт.</th><th>✅ Аяқталған тақырып</th><th>Прогресс</th></tr>${groups.map(groupRow).join('')}</table></div>`;
     const modOpts = sel => C.modules.map(m => `<option value="${m.code}" ${m.code === sel ? 'selected' : ''}>ОН ${m.code}. ${esc(m.title)}</option>`).join('');
     main.innerHTML = `<h1>📊 Студенттер статистикасы</h1>
       ${API.mode === 'local' ? '<div class="note">Демо режим (localStorage): Google Таблица қосылмаған, тек осы браузердің деректері көрінеді.</div>' : ''}
-      <div class="row toolbar"><select id="gf"><option value="">Барлық топтар (${groups.length})</option>${groups.map(g => `<option ${g === groupF ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
-        <select id="mf" title="Бөлім бойынша сүзгі"><option value="">Барлық бөлім (${C.modules.length})</option>${modOpts(modF)}</select>
+      <div class="row toolbar filters"><label>Топ<select id="gf"><option value="">Барлық топтар (${groups.length})</option>${groups.map(g => `<option value="${esc(g)}" ${g === groupF ? 'selected' : ''}>${esc(g)} — ${gCount(g)} студент</option>`).join('')}</select></label>
+        <label>Бөлім<select id="mf"><option value="">Барлық бөлім (${C.modules.length})</option>${modOpts(modF)}</select></label>
+        ${groupF || modF ? '<button class="btn o sm" id="cf">✕ Сүзгіні тазалау</button>' : ''}
         ${groupF ? '<button class="btn o sm" id="rg">✏️ Топ атауын өзгерту</button>' : ''}
-        <input id="qs" placeholder="Аты-жөні / логин бойынша іздеу" value="${esc(q)}">
+        <label>Іздеу<input id="qs" placeholder="Аты-жөні / логин" value="${esc(q)}"></label>
         <button class="btn o sm" id="csv">⬇ CSV (Excel)</button></div>
       ${groups.length ? `<div class="card gopen"><b>🔓 Бүкіл топқа бөлім ашу</b>
         <div class="row toolbar"><select id="og" aria-label="Топ"><option value="">Топты таңдаңыз</option>${groups.map(g => `<option value="${esc(g)}" ${g === groupF ? 'selected' : ''}>${esc(g)} (${data.users.filter(u => u.group === g).length})</option>`).join('')}</select>
@@ -155,12 +168,13 @@
         <div class="kpi"><span>🎬 Бейнесабақ</span><b>${pctOf('videos')}%</b></div>
         <div class="kpi"><span>🎞 Бөлім бейнелері</span><b>${n ? Math.round(U.reduce((a, u) => a + u.intros, 0) / (n * NI) * 100) : 0}%</b></div>
         <div class="kpi"><span>🎮 Тренажер</span><b>${pctOf('trainers')}%</b></div></div>
-      <h2>Тақырыптар бойынша: кім нені орындамады</h2>
+      ${groupTable}
+      <h2>Тақырыптар бойынша: кім нені орындамады${groupF ? ' — ' + esc(groupF) : ''}</h2>
       <p class="muted" style="margin-top:-6px">Сан — тақырыбы ашық, бірақ осы қадамды орындамаған студенттер саны (оқылмаған теория, көрілмеген презентация мен бейне, орындалмаған тренажер). Санды басып (немесе үстіне апарып) аты-жөндерін көріңіз.</p>
       <div class="tbl-wrap"><table class="t-table topics"><tr><th>Тақырып</th><th>Ашық</th><th>✅ Аяқтады</th><th>📖 Теорияны оқымаған</th><th>🖥️ Презентацияны көрмеген</th><th>🎬 Бейнені көрмеген</th><th>🎮 Тренажерды орындамаған</th><th>✅ Тесттен өтпеген</th><th>🔓 Оқытушы ашқан/өткізген</th></tr>
         ${lessonStat.map(x => x.l.intro ? `<tr class="mod-row"><td><b>🎬 ОН ${x.l.code}</b> — бөлім бейнесабағы</td><td>${x.open}</td><td>${x.passed}</td><td class="na">—</td><td class="na">—</td>${whoCell(x.video)}<td class="na">—</td><td class="na">—</td><td>${x.opened}</td></tr>`
           : `<tr><td><b>${x.l.n}</b> ${esc(x.l.title)}</td><td>${x.open}</td><td>${x.passed}</td>${whoCell(x.theory)}${whoCell(x.slides)}${whoCell(x.video)}${whoCell(x.trainer)}${whoCell(x.test)}<td>${x.opened}</td></tr>`).join('')}</table></div>
-      <h2>Студенттер тізімі</h2><p class="muted" style="margin-top:-6px">Студентті басып: толық статистика, аты-жөнін/тобын өзгерту, тақырыпты/бөлімді ашу немесе өткізіп жіберу.</p>
+      <h2>Студенттер тізімі${groupF ? ' — ' + esc(groupF) : ''}</h2><p class="muted" style="margin-top:-6px">Студентті басып: толық статистика, аты-жөнін/тобын өзгерту, тақырыпты/бөлімді ашу немесе өткізіп жіберу.</p>
       <div class="tbl-wrap tall"><table class="t-table"><thead><tr>
         ${[['#', '#'], ['name', 'Аты-жөні'], ['group', 'Тобы'], ['current', 'Қазіргі тақырып'], ['passed', 'Аяқталған'], ['intros', '🎞 Бөлім бейне'], ['read', '📖 Теория'], ['slides', '🖥️ Презент.'], ['videos', '🎬 Видео'], ['trainers', '🎮 Тренажер'], ['tasks', '🛠 Практикум'], ['avg', 'Тест орт.'], ['final', 'Қорытынды'], ['progress', 'Прогресс'], ['last', 'Соңғы кіру']]
           .map(([k, l]) => `<th data-s="${k}">${l}${sortK === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
@@ -175,6 +189,8 @@
 
     $('#gf').onchange = e => { groupF = e.target.value; render(); };
     $('#mf').onchange = e => { modF = e.target.value; render(); };
+    if ($('#cf')) $('#cf').onclick = () => { groupF = modF = ''; render(); };
+    $$('tr[data-g]').forEach(tr => tr.onclick = () => { groupF = tr.dataset.g; render(); window.scrollTo({ top: 0 }); });
     const runGroup = open => async () => {
       const g = $('#og').value, code = $('#om').value;
       if (!g || !code) { alert(!g ? 'Алдымен топты таңдаңыз.' : 'Алдымен бөлімді таңдаңыз.'); return; }
