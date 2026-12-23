@@ -172,6 +172,85 @@
     p.tests[id] = { best: Math.max(prev ? prev.best : 0, percent), last: percent, attempts: (prev ? prev.attempts : 0) + 1, passed: !!(passed || (prev && prev.passed)), date: new Date().toISOString() };
     return { percent, passed };
   }
+  const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  const shuffleOptions = (q) => { const o = shuffle(q.a.map((_, i) => i)); return { q: q.q, a: o.map((i) => q.a[i]), c: o.indexOf(q.c) }; };
+
+  /* ---------- прокторингпен тест өткізу ----------
+     o: id, box, makeQs(), name, strict, minutes, fullscreen, onDone(r, reason) — r: {ok, empty, wrong, note}
+     Аяқталмаған тест осы браузерде сақталады: бетті жаңарту есепті нөлдемейді, 1 шығу болып саналады. */
+  let examOn = false;
+  const examKey = (id) => "inf_exam_v1:" + API.user.login + ":" + id;
+  const examLoad = (id) => { try { return JSON.parse(localStorage.getItem(examKey(id)) || "null"); } catch (e) { return null; } };
+  function runExam(o) {
+    const key = examKey(o.id), max = CFG.PROCTOR_MAX_EXITS, prev = examLoad(o.id);
+    const S = prev || { n: 0, sec: 0, ans: {} };
+    if (prev && !S.away) S.n++; // away — шығу беттен кеткенде саналып қойған
+    S.away = false;
+    if (o.strict) { S.qs = S.qs || o.makeQs(); S.end = S.end || Date.now() + o.minutes * 60000; }
+    const qs = o.strict ? S.qs : o.makeQs();
+    if (!o.strict) S.ans = {};
+    const keep = () => { try { localStorage.setItem(key, JSON.stringify(S)); } catch (e) { } };
+    keep();
+    o.box.innerHTML = `<div class="exam-bar" id="exbar"></div><div class="exam-qs">${quizHtml(qs, o.name)}</div><button class="btn" id="exend">Тестті аяқтау</button><div id="exres"></div>`;
+    Object.keys(S.ans).forEach((i) => { const r = o.box.querySelector(`input[name="${o.name}${i}"][value="${S.ans[i]}"]`); if (r) r.checked = true; });
+    let pr = null, veil = null;
+    const bar = (rep, left) => {
+      const mm = left == null ? "" : `<span class="${left < 300000 ? "hot" : ""}">⏱ ${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}</span>`;
+      const b = $("#exbar"); if (!b) return;
+      b.innerHTML = `${mm}<span class="${rep.n ? "hot" : ""}">👁 Беттен шығу: ${rep.n}${o.strict ? " / " + max : ""}</span><span>Жауап: ${o.box.querySelectorAll("input:checked").length} / ${qs.length}</span>`;
+    };
+    const unveil = () => { if (veil) { veil.remove(); veil = null; } };
+    const showVeil = (rep, needFs) => {
+      unveil(); veil = document.createElement("div"); veil.className = "exam-veil";
+      veil.innerHTML = `<div class="card" role="alertdialog" aria-modal="true"><div style="font-size:48px">⚠️</div><h2>Сіз тест бетінен шықтыңыз</h2>
+        <p>Бұл ${rep.n}-рет. ${o.strict ? `Барлығы ${max} рет шықсаңыз, тест автоматты түрде аяқталады. Уақыт тоқтамайды.` : "Мұны оқытушы көреді."}</p><button class="btn">Тестке оралу</button></div>`;
+      document.body.appendChild(veil);
+      veil.querySelector("button").onclick = async () => { if (needFs) await Proctor.enterFullscreen(); unveil(); };
+    };
+    const close = () => { examOn = false; document.body.classList.remove("exam"); unveil(); if (pr) pr.stop(); Proctor.exitFullscreen(); };
+    const finish = (reason) => {
+      const rep = pr ? pr.report() : { n: S.n, sec: S.sec };
+      const r = checkQuiz(o.box, qs, o.name);
+      if (r.empty && !reason) { $("#exres").innerHTML = `<div class="result bad">Барлық сұраққа жауап беріңіз (${r.empty} сұрақ бос).</div>`; o.box.querySelectorAll(".right,.wrong").forEach((x) => x.classList.remove("right", "wrong")); return; }
+      close(); cleanup = null; localStorage.removeItem(key);
+      o.box.querySelectorAll("input").forEach((x) => (x.disabled = true)); $("#exend").disabled = true;
+      const blank = qs.map((_, i) => i + 1).filter((i) => !o.box.querySelector(`input[name="${o.name}${i - 1}"]:checked`));
+      const wrong = r.wrong.concat(blank).sort((a, b) => a - b).join(", ");
+      r.note = CFG.PROCTOR ? Proctor.format(rep, reason, wrong) : wrong;
+      const why = reason === "exit" ? `Тест тоқтатылды: сіз беттен ${rep.n} рет шықтыңыз. Берілген жауаптар ғана есептелді.` : reason === "time" ? "Уақыт бітті. Берілген жауаптар ғана есептелді." : "";
+      o.onDone(r, why ? `<div class="note">${why}</div>` : "");
+      $("#exbar").innerHTML = "<span>Тест аяқталды</span>";
+      $("#exres").scrollIntoView({ block: "center" });
+    };
+    o.box.onchange = (e) => { if (e.target.type === "radio") { S.ans[e.target.name.slice(o.name.length)] = +e.target.value; keep(); } };
+    $("#exend").onclick = () => finish("");
+    if (o.strict && Date.now() >= S.end) { finish("time"); return; }
+    if (o.strict && S.n >= max) { finish("exit"); return; }
+    examOn = true;
+    if (o.strict) { document.body.classList.add("exam"); window.scrollTo(0, 0); }
+    cleanup = close;
+    if (!CFG.PROCTOR && !o.strict) return;
+    const upd = (rep, away) => { S.n = rep.n; S.sec = rep.sec; S.away = !!away; keep(); };
+    pr = Proctor.start({ strict: o.strict, fullscreen: o.fullscreen, max, n: S.n, sec: S.sec, end: S.end,
+      onTick: bar, onLeave: (rep) => { upd(rep, true); if (!o.strict || rep.n < max) showVeil(rep, o.fullscreen); }, onReturn: (rep) => upd(rep),
+      onEnd: (reason, rep) => { upd(rep); finish(reason); } });
+  }
+  // Тест алдындағы ереже, «Бастау» батырмасы; go(fullscreen) — тестті бастау
+  function examIntro(id, minutes) {
+    const open = examLoad(id), fs = Proctor.canFullscreen;
+    return `${CFG.PROCTOR ? `<div class="note"><b>Тест ережесі</b><ul>
+        ${fs ? "<li>Тест толық экранда өтеді.</li>" : ""}<li>Басқа бетке, бағдарламаға өту${fs ? " немесе толық экраннан шығу" : ""} саналады және оқытушыға көрінеді.</li>
+        <li><b>${CFG.PROCTOR_MAX_EXITS} рет</b> шықсаңыз, тест автоматты түрде аяқталады. Бетті жаңарту да шығу болып саналады.</li>
+        <li>Уақыт — ${minutes} минут, тоқтамайды. Біткенде берілген жауаптар есептеледі.</li>
+        <li>Камера мен микрофон қолданылмайды. Бастамас бұрын хабарламаларды өшіріп қойыңыз.</li></ul></div>` : ""}
+      ${open ? `<div class="result bad">Сізде аяқталмаған тест бар. Жалғастырсаңыз, 1 шығу қосылады.</div>` : ""}
+      <button class="btn big" id="exstart">${open ? "Тестті жалғастыру" : "Тестті бастау"}</button>`;
+  }
+  function examReady(id, go) {
+    const open = examLoad(id);
+    if (CFG.PROCTOR && open && open.end && Date.now() >= open.end) { go(false); return; } // уақыты өтіп кеткен тест бірден есептеледі
+    $("#exstart").onclick = async () => { $("#exstart").disabled = true; go(!!CFG.PROCTOR && await Proctor.enterFullscreen()); };
+  }
   const ytId = (u) => (u.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/) || [])[1];
 
   /* ---------- бүйір мәзір ---------- */
@@ -334,17 +413,14 @@
       const t = P().tests[id];
       pane.innerHTML = `<p>Тақырып тесті: ${l.quiz.length} сұрақ. Өту шегі — <b>${CFG.PASS_PERCENT}%</b>. Тесттен өткенде келесі тақырып ашылады.</p>
         ${t ? `<div class="tip">Ең жақсы нәтиже: <b>${t.best}%</b> · әрекет саны: ${t.attempts}${t.passed ? " · ✅ өтті" : ""}</div>` : ""}
-        <div id="qz">${quizHtml(l.quiz, "q")}</div><button class="btn" id="chk">Тестті аяқтау</button><div id="res"></div>`;
-      $("#chk").onclick = () => {
-        const r = checkQuiz(pane, l.quiz, "q");
-        if (r.empty) { $("#res").innerHTML = `<div class="result bad">Барлық сұраққа жауап беріңіз (${r.empty} сұрақ бос).</div>`; return; }
+        <div id="qz">${examIntro(id, CFG.LESSON_MINUTES)}</div>`;
+      examReady(id, (fullscreen) => runExam({ id, box: $("#qz"), name: "q", strict: !!CFG.PROCTOR, minutes: CFG.LESSON_MINUTES, fullscreen, makeQs: () => l.quiz.map(shuffleOptions), onDone: (r, why) => {
         const t = recordTest(id, r.ok, l.quiz.length, CFG.PASS_PERCENT);
-        $("#chk").disabled = true;
-        API.saveResult({ section: l.n + " тақырып", score: r.ok, max: l.quiz.length, percent: t.percent, passed: t.passed, wrong: r.wrong.join(", ") }).catch((e) => console.warn(e));
-        $("#res").innerHTML = t.passed
+        API.saveResult({ section: l.n + " тақырып", score: r.ok, max: l.quiz.length, percent: t.percent, passed: t.passed, wrong: r.note }).catch((e) => console.warn(e));
+        $("#exres").innerHTML = why + (t.passed
           ? `<div class="result ok">🎉 Жарайсыз! ${r.ok}/${l.quiz.length} (${t.percent}%). Тақырып аяқталды. ${next ? `<a href="${link(next)}" class="btn">${label(next)} →</a>` : `<a href="#/final" class="btn">Қорытынды тест →</a>`}</div>`
-          : `<div class="result bad">${r.ok}/${l.quiz.length} (${t.percent}%). Өту шегі — ${CFG.PASS_PERCENT}%. Теорияны қайталап, қайта тапсырыңыз. <button class="btn o" onclick="location.reload()">Қайта тапсыру</button></div>`;
-      };
+          : `<div class="result bad">${r.ok}/${l.quiz.length} (${t.percent}%). Өту шегі — ${CFG.PASS_PERCENT}%. Теорияны қайталап, қайта тапсырыңыз. <button class="btn o" onclick="location.reload()">Қайта тапсыру</button></div>`);
+      } }));
     }
   }
 
@@ -353,7 +429,7 @@
     const by = {}; C.finalBank.forEach((q) => (by[q.on] = by[q.on] || []).push(q));
     const per = Math.ceil(C.finalCount / Object.keys(by).length);
     const sh = (a) => a.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    return Object.keys(by).flatMap((k) => sh(by[k]).slice(0, per)).slice(0, C.finalCount);
+    return shuffle(Object.keys(by).flatMap((k) => sh(by[k]).slice(0, per)).slice(0, C.finalCount)).map(shuffleOptions);
   }
   function finalTest() {
     if (!API.user) { location.hash = "#/login"; return; }
@@ -363,24 +439,22 @@
         <p>Қорытынды тест барлық ${L.length} тақырып және бөлім бейнесабақтары аяқталғанда ашылады. Сіз ${passedCount()} тақырыпты аяқтадыңыз.</p><a class="btn" href="${link(current())}">Оқуды жалғастыру →</a></div>`;
       return;
     }
-    const qs = pickFinal(), t = p.tests.final;
+    const t = p.tests.final, strict = !!CFG.PROCTOR;
     app.innerHTML = `<article class="content narrow">
       <div class="crumb">Қорытынды</div><h1>Қорытынды тестілеу</h1>
-      <div class="meta"><span>📝 ${qs.length} сұрақ (УМК тест жинағынан)</span><span>⏱ 60 минут</span><span>Өту шегі: ${CFG.FINAL_PASS_PERCENT}%</span></div>
+      <div class="meta"><span>📝 ${C.finalCount} сұрақ (УМК тест жинағынан)</span>${strict ? `<span>⏱ ${CFG.FINAL_MINUTES} минут</span>` : ""}<span>Өту шегі: ${CFG.FINAL_PASS_PERCENT}%</span></div>
       ${t ? `<div class="tip">Ең жақсы нәтиже: <b>${t.best}%</b> · әрекет: ${t.attempts}${t.passed ? ' · ✅ өтті · <a href="#/cert">Сертификат</a>' : ""}</div>` : ""}
-      <div id="ft">${quizHtml(qs, "f")}</div>
-      <button class="btn" id="fchk">Тестті аяқтау</button><div id="fres"></div></article>`;
-    $("#fchk").onclick = () => {
-      const r = checkQuiz(app, qs, "f");
-      if (r.empty) { $("#fres").innerHTML = `<div class="result bad">${r.empty} сұрақ жауапсыз қалды.</div>`; return; }
-      const t = recordTest("final", r.ok, qs.length, CFG.FINAL_PASS_PERCENT);
-      $("#fchk").disabled = true;
-      API.saveResult({ section: "Қорытынды", score: r.ok, max: qs.length, percent: t.percent, passed: t.passed, wrong: r.wrong.join(", ") }).catch((e) => console.warn(e));
-      $("#fres").innerHTML = t.passed
-        ? `<div class="result ok">🎓 Құттықтаймыз! ${r.ok}/${qs.length} (${t.percent}%). <a class="btn" href="#/cert">Сертификатты алу →</a></div>`
-        : `<div class="result bad">${r.ok}/${qs.length} (${t.percent}%). Өту шегі — ${CFG.FINAL_PASS_PERCENT}%. <button class="btn o" onclick="location.reload()">Қайта тапсыру</button></div>`;
-    };
+      <div id="ft">${examIntro("final", CFG.FINAL_MINUTES)}</div></article>`;
+    const go = (fullscreen) => runExam({ id: "final", box: $("#ft"), name: "f", strict, minutes: CFG.FINAL_MINUTES, fullscreen, makeQs: pickFinal, onDone: (r, why) => {
+      const n = C.finalCount, t = recordTest("final", r.ok, n, CFG.FINAL_PASS_PERCENT);
+      API.saveResult({ section: "Қорытынды", score: r.ok, max: n, percent: t.percent, passed: t.passed, wrong: r.note }).catch((e) => console.warn(e));
+      $("#exres").innerHTML = why + (t.passed
+        ? `<div class="result ok">🎓 Құттықтаймыз! ${r.ok}/${n} (${t.percent}%). <a class="btn" href="#/cert">Сертификатты алу →</a></div>`
+        : `<div class="result bad">${r.ok}/${n} (${t.percent}%). Өту шегі — ${CFG.FINAL_PASS_PERCENT}%. <button class="btn o" onclick="location.reload()">Қайта тапсыру</button></div>`);
+    } });
+    examReady("final", go);
   }
+
 
   /* ---------- үлгерім ---------- */
   function progress() {
@@ -440,7 +514,7 @@
   userbox();
   route();
   // Оқытушы өзгерткен деректерді (ашылған тақырып, топ, аты-жөні) серверден алу
-  const refresh = () => API.refresh().then((changed) => { if (changed) { userbox(); const h = location.hash; if (document.querySelector(".locked-page") || (!/\/(video|trainer|test|task)$/.test(h) && !/final|v\d/.test(h))) route(); } });
+  const refresh = () => API.refresh().then((changed) => { if (changed && !examOn) { userbox(); const h = location.hash; if (document.querySelector(".locked-page") || (!/\/(video|trainer|test|task)$/.test(h) && !/final|v\d/.test(h))) route(); } });
   if (API.user) refresh();
   setInterval(() => { if (API.user && !document.hidden) refresh(); }, 60000);
 })();

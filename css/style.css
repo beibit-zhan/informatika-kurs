@@ -428,7 +428,7 @@ tr.mod-row td{background:#fffbeb}
 /* ---------- Оқытушы кестелері: тақырып атауы бірнеше жолға бөлінеді, бағандар экранға сыяды ---------- */
 .t-table th{white-space:normal;line-height:1.25;vertical-align:bottom}
 .t-table.topics{width:100%}
-.t-table th,.t-table td{padding-left:7px;padding-right:7px}
+.t-table th,.t-table td{padding-left:6px;padding-right:6px}
 .t-table.topics td:first-child{white-space:normal;min-width:230px;position:sticky;left:0;background:#fff}
 .t-table.topics th:first-child{left:0;z-index:2}
 .t-table.topics .mod-row td:first-child{background:#fffbeb}
@@ -445,3 +445,14 @@ tr.mod-row td{background:#fffbeb}
 .t-table.groups{width:100%}
 @media(max-width:700px){.filters label,.filters label select,.filters label input{width:100%;min-width:0;max-width:none}.filters label{max-width:none}}
 .gvar{margin:0 0 16px;font-size:14px}.gvar .btn{margin-left:6px}
+
+/* ---------- Прокторинг ---------- */
+.exam-bar{position:sticky;top:70px;z-index:20;display:flex;flex-wrap:wrap;gap:8px 22px;background:#1e1b4b;color:#fff;font-weight:600;font-size:15px;border-radius:12px;padding:10px 16px;margin:0 0 16px}
+.exam-bar .hot{color:#fcd34d}
+.exam-qs{user-select:none;-webkit-user-select:none}
+body.exam .topbar,body.exam .footer{display:none}
+body.exam .exam-bar{top:8px}
+.exam-veil{position:fixed;inset:0;z-index:200;background:#1e1b4b;display:grid;place-items:center;padding:20px}
+.exam-veil .card{max-width:480px;text-align:center;padding:28px}
+body.exam .side,body.exam .stepper,body.exam .navbtns,body.exam .side-toggle{display:none!important}
+body.exam .lesson-wrap{grid-template-columns:1fr;max-width:900px;margin-left:auto;margin-right:auto}

@@ -35,6 +35,15 @@
     results.forEach(r => { const g = String(r.group == null ? '' : r.group); r.group = label[groupKey(g)] || g; });
   }
 
+  // Прокторинг белгісі: r — Proctor.parse нәтижесі
+  const dur = s => s < 60 ? s + ' с' : Math.floor(s / 60) + ' мин ' + (s % 60) + ' с';
+  const procTag = r => r.n == null ? '<span class="muted">—</span>' : `<span class="score ${r.reason === 'тоқтатылды' || r.n >= CFG.PROCTOR_MAX_EXITS ? 's-lo' : r.n ? 's-mid' : 's-hi'}" title="${r.n ? 'Тест кезінде беттен шықты' : 'Беттен шықпады'}">${r.n ? r.n + ' рет · ' + dur(r.sec) : '✓ таза'}${r.reason ? ' · ' + esc(r.reason) : ''}</span>`;
+  // Студенттің тесттері бойынша жиынтық (таңдалған бөлім ішінде)
+  function procSum(login) {
+    const a = data.results.filter(r => r.login === login && r.pr.n != null && (!modF || String(r.section).startsWith(modF + '.'))).map(r => r.pr);
+    return a.length ? { n: a.reduce((s, x) => s + x.n, 0), sec: a.reduce((s, x) => s + x.sec, 0), reason: '' } : { n: null, sec: 0, reason: '' };
+  }
+
   function enrich(u) {
     const p = API.parseProgress(u.progress);
     const st = L.map(l => R.lessonStatus(l, p));
@@ -68,7 +77,7 @@
     try {
       const r = await API.stats(key());
       // Таблица цифрлық логин мен топты санға айналдырады — мәтінге қайтарамыз
-      r.users.forEach(u => u.login = String(u.login)); (r.results || []).forEach(x => x.login = String(x.login));
+      r.users.forEach(u => u.login = String(u.login)); (r.results || []).forEach(x => { x.login = String(x.login); x.pr = Proctor.parse(x.wrong); x.wrong = x.pr.wrong; });
       unifyGroups(r.users, r.results || []);
       data = { users: r.users.map(enrich), results: r.results || [] };
       render();
@@ -133,7 +142,7 @@
     const gCount = g => data.users.filter(u => u.group === g).length;
     const U = data.users.filter(u => (!groupF || u.group === groupF) && (!q || (u.fullname + ' ' + u.login).toLowerCase().includes(q)));
     const S = scopeOf(modF), N = S.N, NI = S.NI, NT = S.NT;
-    U.forEach((u, i) => U[i] = scoped(u, S));
+    U.forEach((u, i) => { const pr = procSum(u.login); U[i] = Object.assign({}, scoped(u, S), { pr, exits: pr.n == null ? '' : pr.n }); });
     const n = U.length;
     const av = U.filter(u => u.avg !== ''); const avgScore = av.length ? Math.round(av.reduce((a, u) => a + u.avg, 0) / av.length) + '%' : '—';
     const active7 = U.filter(u => u.lastSeen && (Date.now() - new Date(u.lastSeen)) < 7 * 864e5).length;
@@ -199,16 +208,16 @@
           : `<tr><td><b>${x.l.n}</b> ${esc(x.l.title)}</td><td>${x.open}</td><td>${x.passed}</td>${whoCell(x.theory)}${whoCell(x.slides)}${whoCell(x.video)}${whoCell(x.trainer)}${whoCell(x.test)}<td>${x.opened}</td></tr>`).join('')}</table></div>
       <h2>Студенттер тізімі${groupF ? ' — ' + esc(groupF) : ''}</h2><p class="muted" style="margin-top:-6px">Студентті басып: толық статистика, аты-жөнін/тобын өзгерту, тақырыпты/бөлімді ашу немесе өткізіп жіберу.</p>
       <div class="tbl-wrap tall"><table class="t-table"><thead><tr>
-        ${[['#', '#'], ['name', 'Аты-жөні'], ['group', 'Тобы'], ['current', 'Қазіргі тақырып'], ['passed', 'Аяқталған'], ['intros', '🎞 Бөлім бейне'], ['read', '📖 Теория'], ['slides', '🖥️ Презент.'], ['videos', '🎬 Видео'], ['trainers', '🎮 Тренажер'], ['tasks', '🛠 Практикум'], ['avg', 'Тест орт.'], ['final', 'Қорытынды'], ['progress', 'Прогресс'], ['last', 'Соңғы кіру']]
+        ${[['#', '#'], ['name', 'Аты-жөні'], ['group', 'Тобы'], ['current', 'Қазіргі тақырып'], ['passed', 'Аяқталған'], ['intros', '🎞 Бөлім бейне'], ['read', '📖 Теория'], ['slides', '🖥️ Презент.'], ['videos', '🎬 Видео'], ['trainers', '🎮 Тренажер'], ['tasks', '🛠 Практикум'], ['avg', 'Тест орт.'], ['final', 'Қорытынды'], ['exits', '👁 Беттен шығу'], ['progress', 'Прогресс'], ['last', 'Соңғы кіру']]
           .map(([k, l]) => `<th data-s="${k}">${l}${sortK === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
         <tbody>${sorted.map((u, i) => `<tr data-u="${esc(u.login)}" class="click"><td>${i + 1}</td><td><b>${esc(u.fullname)}</b><br><small class="muted">${esc(u.login)}</small></td><td>${esc(u.group)}</td>
           <td>${esc(u.current)}${Object.keys(u.p.unlocked).length ? ' 🔓' : ''}</td><td>${frac(u.passed, N)}</td><td>${frac(u.intros, NI)}</td><td>${frac(u.read, N)}</td><td>${frac(u.slides, N)}</td><td>${frac(u.videos, N)}</td><td>${frac(u.trainers, N)}</td><td>${frac(u.tasks, NT)}</td>
-          <td><span class="score ${scoreCls(u.avg)}">${u.avg === '' ? '—' : u.avg + '%'}</span></td><td><span class="score ${scoreCls(u.final)}">${u.final === '' ? '—' : u.final + '%'}</span></td>
-          <td style="min-width:100px"><div class="bar"><i style="width:${u.progress}%"></i></div><small>${u.progress}%</small></td><td><small>${fmtDate(u.lastSeen)}</small></td></tr>`).join('') || `<tr><td colspan="15" class="muted" style="padding:30px;text-align:center">Әзірге студенттер жоқ</td></tr>`}</tbody></table></div>
-      <h2>Соңғы тест нәтижелері</h2>
-      <div class="tbl-wrap" style="max-height:50vh"><table class="t-table"><tr><th>Уақыты</th><th>Аты-жөні</th><th>Тобы</th><th>Тақырып</th><th>Балл</th><th>%</th><th>Нәтиже</th><th>Қате сұрақтар №</th></tr>
+          <td><span class="score ${scoreCls(u.avg)}">${u.avg === '' ? '—' : u.avg + '%'}</span></td><td><span class="score ${scoreCls(u.final)}">${u.final === '' ? '—' : u.final + '%'}</span></td><td>${procTag(u.pr)}</td>
+          <td style="min-width:70px"><div class="bar"><i style="width:${u.progress}%"></i></div><small>${u.progress}%</small></td><td><small>${fmtDate(u.lastSeen)}</small></td></tr>`).join('') || `<tr><td colspan="16" class="muted" style="padding:30px;text-align:center">Әзірге студенттер жоқ</td></tr>`}</tbody></table></div>
+      <h2>Соңғы тест нәтижелері</h2><p class="muted" style="margin-top:-6px">👁 Бақылау — тест кезінде студент беттен неше рет шығып, қанша уақыт сыртта болғаны. «—» — бақылау қосылғанға дейінгі тест. Бұл көшірудің дәлелі емес, назар аударатын белгі ғана.</p>
+      <div class="tbl-wrap" style="max-height:50vh"><table class="t-table"><tr><th>Уақыты</th><th>Аты-жөні</th><th>Тобы</th><th>Тақырып</th><th>Балл</th><th>%</th><th>Нәтиже</th><th>👁 Бақылау</th><th>Қате сұрақтар №</th></tr>
         ${data.results.filter(r => (!groupF || r.group === groupF) && (!modF || String(r.section).startsWith(modF + '.'))).slice().reverse().slice(0, 300).map(r => `<tr><td><small>${fmtDate(r.time)}</small></td><td>${esc(r.fullname)}</td><td>${esc(r.group)}</td><td>${esc(r.section)}</td><td>${r.score}/${r.max}</td>
-          <td><span class="score ${scoreCls(+r.percent)}">${r.percent}%</span></td><td>${String(r.passed) === 'true' || r.passed === true ? '✅ өтті' : '❌ өтпеді'}</td><td><small>${esc(r.wrong || '')}</small></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Әзірге нәтиже жоқ</td></tr>'}</table></div>`;
+          <td><span class="score ${scoreCls(+r.percent)}">${r.percent}%</span></td><td>${String(r.passed) === 'true' || r.passed === true ? '✅ өтті' : '❌ өтпеді'}</td><td>${procTag(r.pr)}</td><td><small>${esc(r.wrong || '')}</small></td></tr>`).join('') || '<tr><td colspan="9" class="muted">Әзірге нәтиже жоқ</td></tr>'}</table></div>`;
 
     $('#gf').onchange = e => { groupF = e.target.value; render(); };
     $('#mf').onchange = e => { modF = e.target.value; render(); };
@@ -291,8 +300,8 @@
         <tr><td><b>★ Қорытынды тест</b><br>${u.finalPass ? '<span class="tagb ok">✅ өтті</span>' : R.finalOpen(u.p) ? '<span class="tagb cur">ашық</span>' : '<span class="tagb">🔒 жабық</span>'}</td><td colspan="4"></td>
           <td>${u.final === '' ? '—' : `<span class="score ${scoreCls(u.final)}">${u.final}%</span>`}</td><td></td>
           <td>${u.p.unlocked.final ? '<button class="btn o sm" data-un="final">🔒 Жабу</button>' : R.allPassed(u.p) ? '' : '<button class="btn sm" data-op="final">🔓 Ашу</button>'}</td></tr></table></div>
-      <h3>Тест әрекеттері</h3><div class="tbl-wrap"><table class="t-table"><tr><th>Уақыты</th><th>Тақырып</th><th>Балл</th><th>%</th><th>Қате сұрақтар №</th></tr>
-      ${res.map(r => `<tr><td>${fmtDate(r.time)}</td><td>${esc(r.section)}</td><td>${r.score}/${r.max}</td><td><span class="score ${scoreCls(+r.percent)}">${r.percent}%</span></td><td><small>${esc(r.wrong || '')}</small></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Әзірге тест тапсырмаған</td></tr>'}</table></div>
+      <h3>Тест әрекеттері</h3><div class="tbl-wrap"><table class="t-table"><tr><th>Уақыты</th><th>Тақырып</th><th>Балл</th><th>%</th><th>👁 Бақылау</th><th>Қате сұрақтар №</th></tr>
+      ${res.map(r => `<tr><td>${fmtDate(r.time)}</td><td>${esc(r.section)}</td><td>${r.score}/${r.max}</td><td><span class="score ${scoreCls(+r.percent)}">${r.percent}%</span></td><td>${procTag(r.pr)}</td><td><small>${esc(r.wrong || '')}</small></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Әзірге тест тапсырмаған</td></tr>'}</table></div>
       <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn o sm danger" id="del">Студентті жою</button></div>`;
     $('#modal').hidden = false;
     $('#mc').onclick = () => $('#modal').hidden = true;
@@ -322,8 +331,8 @@
   function exportCsv(U, S) {
     const { L, N, NI, NT } = S;
     const head = ['№', 'Тегі', 'Аты', 'Тобы', 'Логин', 'Қазіргі тақырып', `Аяқталған (/${N})`, `Бөлім бейнесі (/${NI})`, `Теория (/${N})`, `Презентация (/${N})`, `Видео (/${N})`, `Тренажер (/${N})`, `Практикум (/${NT})`,
-      ...L.map(l => l.n + ' тест %'), 'Тест орташа %', 'Қорытынды %', 'Прогресс %', 'Оқытушы ашқан', 'Соңғы кіру'];
-    const rows = U.map((u, i) => [i + 1, u.surname, u.name, u.group, u.login, u.current, u.passed, u.intros, u.read, u.slides, u.videos, u.trainers, u.tasks, ...u.tests, u.avg, u.final, u.progress, Object.keys(u.p.unlocked).join(' '), fmtDate(u.lastSeen)]);
+      ...L.map(l => l.n + ' тест %'), 'Тест орташа %', 'Қорытынды %', 'Беттен шығу (рет)', 'Сыртта (сек)', 'Прогресс %', 'Оқытушы ашқан', 'Соңғы кіру'];
+    const rows = U.map((u, i) => [i + 1, u.surname, u.name, u.group, u.login, u.current, u.passed, u.intros, u.read, u.slides, u.videos, u.trainers, u.tasks, ...u.tests, u.avg, u.final, u.exits, u.pr.n == null ? '' : u.pr.sec, u.progress, Object.keys(u.p.unlocked).join(' '), fmtDate(u.lastSeen)]);
     const csv = '\ufeff' + [head, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `informatika_statistika_${groupF || 'barlygy'}${modF ? '_ON' + modF : ''}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
