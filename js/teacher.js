@@ -17,6 +17,24 @@
   const scoreCls = v => v === '' || v == null ? 's-no' : v >= 85 ? 's-hi' : v >= CFG.PASS_PERCENT ? 's-mid' : 's-lo';
   const frac = (a, b) => `<span class="score ${a === b ? 's-hi' : a === 0 ? 's-lo' : 's-mid'}">${a}/${b}</span>`;
 
+  // Бір топтың әртүрлі жазылуы бір топ болып саналады: латын A / кирилл А, бос орын, сызықша түрлері, кіші әріп
+  const NOGROUP = 'ТОПСЫЗ';
+  const LAT = 'ABCEHIKMOPTXY', CYR = 'АВСЕНІКМОРТХУ';
+  const groupKey = g => String(g).toUpperCase().replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/[A-Z]/g, c => { const i = LAT.indexOf(c); return i < 0 ? c : CYR[i]; })
+    .replace(/[\s_.,\/\\\-\u2010-\u2015\u2212]+/g, '-').replace(/([^\d\-])(?=\d)/g, '$1-').replace(/(\d)(?=[^\d\-])/g, '$1-').replace(/^-+|-+$/g, '');
+  let variants = {}; // топтың көрсетілетін атауы → таблицадағы жазылу түрлері
+  function unifyGroups(users, results) {
+    const by = {};
+    users.forEach(u => { u.rawGroup = String(u.group == null ? '' : u.group); const c = by[groupKey(u.rawGroup)] = by[groupKey(u.rawGroup)] || {}; c[u.rawGroup] = (c[u.rawGroup] || 0) + 1; });
+    const label = {}; variants = {};
+    Object.keys(by).forEach(k => {
+      const raws = Object.keys(by[k]).sort((a, b) => by[k][b] - by[k][a]);
+      label[k] = k ? raws[0].trim() : NOGROUP; variants[label[k]] = raws;
+    });
+    users.forEach(u => u.group = label[groupKey(u.rawGroup)]);
+    results.forEach(r => { const g = String(r.group == null ? '' : r.group); r.group = label[groupKey(g)] || g; });
+  }
+
   function enrich(u) {
     const p = API.parseProgress(u.progress);
     const st = L.map(l => R.lessonStatus(l, p));
@@ -50,8 +68,8 @@
     try {
       const r = await API.stats(key());
       // Таблица цифрлық логин мен топты санға айналдырады — мәтінге қайтарамыз
-      r.users.forEach(u => { u.login = String(u.login); u.group = String(u.group == null ? '' : u.group); });
-      (r.results || []).forEach(x => { x.login = String(x.login); x.group = String(x.group == null ? '' : x.group); });
+      r.users.forEach(u => u.login = String(u.login)); (r.results || []).forEach(x => x.login = String(x.login));
+      unifyGroups(r.users, r.results || []);
       data = { users: r.users.map(enrich), results: r.results || [] };
       render();
       if (reopen) detail(data.users.find(u => u.login === reopen));
@@ -85,7 +103,11 @@
   // Бүкіл топқа бөлімді ашу / қайта жабу
   async function groupSection(group, code, open, onProgress) {
     const S = scopeOf(code), ids = S.items.map(l => l.id);
-    try { return await API.unlockGroup(key(), group, ids, open); }
+    const raws = variants[group].filter(Boolean);
+    try {
+      let changed = 0;
+      if (raws.length === variants[group].length) { for (const g of raws) changed += (await API.unlockGroup(key(), g, ids, open)).changed; return { changed }; }
+    }
     catch (e) { if (!/ескі нұсқасы/.test(e.message)) throw e; }
     // Таблицадағы Code.gs жаңартылмаған болса — студенттерді бір-бірлеп өңдейміз (бір мезгілде 3 студент)
     const queue = data.users.filter(u => u.group === group), total = queue.length, failed = [];
@@ -149,9 +171,10 @@
       <div class="row toolbar filters"><label>Топ<select id="gf"><option value="">Барлық топтар (${groups.length})</option>${groups.map(g => `<option value="${esc(g)}" ${g === groupF ? 'selected' : ''}>${esc(g)} — ${gCount(g)} студент</option>`).join('')}</select></label>
         <label>Бөлім<select id="mf"><option value="">Барлық бөлім (${C.modules.length})</option>${modOpts(modF)}</select></label>
         ${groupF || modF ? '<button class="btn o sm" id="cf">✕ Сүзгіні тазалау</button>' : ''}
-        ${groupF ? '<button class="btn o sm" id="rg">✏️ Топ атауын өзгерту</button>' : ''}
+        ${groupF && groupF !== NOGROUP ? '<button class="btn o sm" id="rg">✏️ Топ атауын өзгерту</button>' : ''}
         <label>Іздеу<input id="qs" placeholder="Аты-жөні / логин" value="${esc(q)}"></label>
         <button class="btn o sm" id="csv">⬇ CSV (Excel)</button></div>
+      ${groups.filter(g => (!groupF || g === groupF) && g !== NOGROUP && variants[g].length > 1).map(g => `<div class="note gvar"><b>${esc(g)}</b> тобы таблицада ${variants[g].length} түрлі жазылған: ${variants[g].map(v => `«${esc(v)}» — ${data.users.filter(u => u.rawGroup === v).length}`).join(', ')}. Мұнда олар бір топ болып саналады (латын және кирилл әріптері көзге бірдей көрінуі мүмкін). <button class="btn o sm" data-merge="${esc(g)}">Таблицада да біріктіру</button></div>`).join('')}
       ${groups.length ? `<div class="card gopen"><b>🔓 Бүкіл топқа бөлім ашу</b>
         <div class="row toolbar"><select id="og" aria-label="Топ"><option value="">Топты таңдаңыз</option>${groups.map(g => `<option value="${esc(g)}" ${g === groupF ? 'selected' : ''}>${esc(g)} (${data.users.filter(u => u.group === g).length})</option>`).join('')}</select>
           <select id="om" aria-label="Бөлім"><option value="">Бөлімді таңдаңыз</option>${modOpts(modF)}</select>
@@ -212,8 +235,15 @@
       const to = prompt(`«${groupF}» тобының жаңа атауы:`, groupF);
       if (!to || to.trim().toUpperCase() === groupF) return;
       const from = groupF; groupF = to.trim().toUpperCase();
-      act(() => API.renameGroup(key(), from, to.trim()), `Топ атауы өзгертілді: ${from} → ${groupF}`);
+      const raws = variants[from];
+      act(async () => { for (const g of raws) if (g !== groupF) await API.renameGroup(key(), g, to.trim()); }, `Топ атауы өзгертілді: ${from} → ${groupF}`);
     };
+    $$('[data-merge]').forEach(b => b.onclick = () => {
+      const g = b.dataset.merge, rest = variants[g].filter(v => v !== g);
+      if (!confirm(`Таблицада ${rest.map(v => '«' + v + '»').join(', ')} деп жазылған студенттердің тобы «${g}» болып түзетілсін бе?`)) return;
+      b.disabled = true;
+      act(async () => { for (const v of rest) await API.renameGroup(key(), v, g); }, `${g}: топ атауы бірдей болды`);
+    });
     $('#qs').oninput = e => { q = e.target.value.toLowerCase(); clearTimeout(window._qt); window._qt = setTimeout(() => { render(); const i = $('#qs'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
     $$('th[data-s]').forEach(th => th.onclick = () => { const k = th.dataset.s; if (k === '#') return; sortDir = sortK === k ? -sortDir : 1; sortK = k; render(); });
     $$('tr[data-u]').forEach(tr => tr.onclick = () => detail(data.users.find(u => u.login === tr.dataset.u)));
@@ -224,7 +254,7 @@
   function detail(u) {
     if (!u) { $('#modal').hidden = true; return; }
     const res = data.results.filter(r => r.login === u.login);
-    const groups = [...new Set(data.users.map(x => x.group))].filter(Boolean).sort();
+    const groups = [...new Set(data.users.map(x => x.group))].filter(g => g && g !== NOGROUP).sort();
     const yes = (b, t) => `<td class="${b ? 'c-ok' : 'c-no'}">${t || (b ? '✓' : '✗')}</td>`;
     // бөлімнің (ОН) барлық элементі: кіріспе бейне + тақырыптар
     const secIdx = l => IT.map((x, j) => x.mi === l.mi ? j : -1).filter(j => j >= 0);
@@ -252,7 +282,7 @@
         <div class="row" style="align-items:flex-end">
           <label>Тегі<input name="surname" value="${esc(u.surname)}" maxlength="40" required></label>
           <label>Аты<input name="name" value="${esc(u.name)}" maxlength="40" required></label>
-          <label>Тобы<input name="group" value="${esc(u.group)}" maxlength="20" list="glist" required><datalist id="glist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
+          <label>Тобы<input name="group" value="${esc(u.group === NOGROUP ? '' : u.group)}" maxlength="20" list="glist" required><datalist id="glist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
           <button class="btn sm">💾 Сақтау</button></div></form>
       <h3>Тақырыптар бойынша орындалуы</h3>
       <p class="muted" style="margin-top:-6px;font-size:13.5px"><b>🔓 Бөлімді ашу</b> — бөлімнің бейнесі мен барлық тақырыбын ашады. <b>🔓 Ашу</b> — бір тақырыпты алдыңғысын аяқтамай-ақ ашады (студент қадамдарды өзі өтеді). <b>⏭ Өткізу</b> — аяқталды деп белгілейді, келесісі бірден ашылады. Студентте 1 минут ішінде немесе бетті жаңартқанда көрінеді.</p>

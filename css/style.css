@@ -444,3 +444,4 @@ tr.mod-row td{background:#fffbeb}
 .filters label select,.filters label input{display:block;margin-top:4px;max-width:100%;font-weight:400;color:#0f172a}
 .t-table.groups{width:100%}
 @media(max-width:700px){.filters label,.filters label select,.filters label input{width:100%;min-width:0;max-width:none}.filters label{max-width:none}}
+.gvar{margin:0 0 16px;font-size:14px}.gvar .btn{margin-left:6px}
