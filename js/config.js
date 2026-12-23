@@ -22,7 +22,7 @@ window.APP_CONFIG = {
   // Прокторинг (камерасыз) барлық тестте қатаң: толық экран, уақыт шегі,
   // PROCTOR_MAX_EXITS рет шықса тест автоматты аяқталады. PROCTOR: false — бақылау мүлде өшеді.
   PROCTOR: true,
-  PROCTOR_MAX_EXITS: 3,
+  PROCTOR_MAX_EXITS: 2,
   FINAL_MINUTES: 40,   // қорытынды тест (35 сұрақ)
   LESSON_MINUTES: 10,  // тақырып тесті (5 сұрақ)
 
