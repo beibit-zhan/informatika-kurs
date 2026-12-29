@@ -10,6 +10,8 @@
   const main = $('#tmain');
   const KEY = 'inf_teacher_key';
   const key = () => sessionStorage.getItem(KEY);
+  const OK = 'inf_teacher_ok'; // кілт серверде тексерілді — курсты көруге рұқсат
+  const onCourse = () => location.hash === '#course';
   const N = L.length, NT = L.filter(l => l.hasTask).length;
   let data = null, sortK = 'name', sortDir = 1, groupF = '', modF = '', q = '';
 
@@ -62,7 +64,28 @@
       progress: Math.round(steps / (N * R.STEPS.length + NI) * 100), fullname: (u.surname || '') + ' ' + (u.name || '') });
   }
 
+  // ---------- «Курс» бөлімі: барлық бөлім, тақырып, қадам ----------
+  function tabs(on) {
+    const t = $('#ttabs'); t.hidden = !on;
+    $$('a', t).forEach(a => a.classList.toggle('on', (a.getAttribute('href') === '#course') === onCourse()));
+  }
+  function course() {
+    tabs(true);
+    $('#tbox').innerHTML = '<button class="btn o sm" id="lo">Шығу</button>'; $('#lo').onclick = logout;
+    const go = (h, txt, cls) => `<a class="${cls || 'cstep'}" href="index.html?view=teacher#/${h}">${txt}</a>`;
+    main.innerHTML = `<h1>📚 Курс</h1>
+      <p class="muted">${C.modules.length} бөлім, ${N} тақырып, ${C.hours} сағат. Сізге бәрі ашық: тақырыптың атын немесе қадамын басыңыз. Мұнда қарағаныңыз студенттердің статистикасына әсер етпейді.</p>
+      ${C.modules.map(m => `<section class="card cmod"><h2>${m.icon} ОН ${m.code}. ${esc(m.title)}</h2>
+        <div class="crow intro"><b>${go('lesson/' + m.intro.id, '🎬 Бөлім бейнесабағы', 'ctitle')}</b>${m.pptx ? `<span class="csteps"><a class="cstep" href="${esc(m.pptx)}" download>⬇ PPTX презентация</a></span>` : ''}</div>
+        ${m.lessons.map(l => `<div class="crow">${go('lesson/' + l.id + '/theory', `<span class="code">${l.n}</span> ${esc(l.title)}`, 'ctitle')}
+          <span class="csteps">${R.STEPS.map(s => go(`lesson/${l.id}/${s.k}`, s.icon + ' ' + s.name)).join('')}${l.hasTask ? go(`lesson/${l.id}/task`, '🛠 Практикум') : ''}</span></div>`).join('')}</section>`).join('')}
+      <section class="card cmod"><h2>★ Қорытынды</h2><div class="crow">${go('final', `Қорытынды тест: ${C.finalBank.length} сұрақ, дұрыс жауаптарымен`, 'ctitle')}<span class="csteps">${go('glossary', '📖 Глоссарий')}</span></div></section>`;
+  }
+  function logout() { [KEY, OK].forEach(k => sessionStorage.removeItem(k)); data = null; login(); }
+  const show = () => { if (!key()) return login(); if (onCourse() && sessionStorage.getItem(OK)) return course(); data ? render() : load(); };
+
   function login(err) {
+    tabs(false);
     $('#tbox').innerHTML = '';
     main.innerHTML = `<div class="auth card"><h2 style="margin-top:0">Оқытушы ретінде кіру</h2>${err ? `<div class="result bad">${esc(err)}</div>` : ''}
       ${API.mode === 'local' ? `<div class="note" style="font-size:13.5px">Демо режим: тек осы браузерде тіркелген студенттер көрінеді. Барлық студентті көру үшін Google Таблицаны қосыңыз (README.md).</div>` : ''}
@@ -73,6 +96,7 @@
 
   async function load(reopen) {
     if (!key()) return login();
+    tabs(!!sessionStorage.getItem(OK));
     if (!data) main.innerHTML = '<div class="content" style="text-align:center">Деректер жүктелуде…</div>';
     try {
       const r = await API.stats(key());
@@ -80,9 +104,11 @@
       r.users.forEach(u => u.login = String(u.login)); (r.results || []).forEach(x => { x.login = String(x.login); x.pr = Proctor.parse(x.wrong); x.wrong = x.pr.wrong; });
       unifyGroups(r.users, r.results || []);
       data = { users: r.users.map(enrich), results: r.results || [] };
+      sessionStorage.setItem(OK, '1');
+      if (onCourse()) return course();
       render();
       if (reopen) detail(data.users.find(u => u.login === reopen));
-    } catch (e) { sessionStorage.removeItem(KEY); data = null; login(e.message); }
+    } catch (e) { [KEY, OK].forEach(k => sessionStorage.removeItem(k)); data = null; login(e.message); }
   }
 
   async function act(fn, msg, reopen) {
@@ -134,9 +160,10 @@
   }
 
   function render() {
+    tabs(true);
     $('#tbox').innerHTML = `${CFG.SHEET_URL ? `<a class="btn o sm" href="${esc(CFG.SHEET_URL)}" target="_blank" rel="noopener">📗 Google Таблица</a>` : ''}
       <button class="btn o sm" id="rf">⟳ Жаңарту</button><button class="btn o sm" id="lo">Шығу</button>`;
-    $('#rf').onclick = () => load(); $('#lo').onclick = () => { sessionStorage.removeItem(KEY); data = null; login(); };
+    $('#rf').onclick = () => load(); $('#lo').onclick = logout;
     const groups = [...new Set(data.users.map(u => u.group))].filter(Boolean).sort();
     if (groupF && !groups.includes(groupF)) groupF = '';
     const gCount = g => data.users.filter(u => u.group === g).length;
@@ -338,5 +365,6 @@
     a.download = `informatika_statistika_${groupF || 'barlygy'}${modF ? '_ON' + modF : ''}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   }
 
-  load();
+  window.addEventListener('hashchange', () => { $('#modal').hidden = true; show(); window.scrollTo(0, 0); });
+  show();
 })();

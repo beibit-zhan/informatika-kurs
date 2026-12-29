@@ -49,7 +49,9 @@
   // Элемент аяқталды: барлық қадам орындалды немесе оқытушы өткізіп жіберді
   const passed = (l, p) => { const s = steps(l, p); return (l.intro ? s.video : s.test) || skipped(l, p); };
 
+  const teacher = () => !!(window.API && window.API.teacher); // оқытушы көрінісінде бәрі ашық
   function isUnlocked(l, p) {
+    if (teacher()) return true;
     const i = ITEMS.indexOf(l);
     if (i <= 0 || openedByTeacher(l, p) || skipped(l, p)) return true;
     return passed(ITEMS[i - 1], p);
@@ -57,6 +59,7 @@
 
   // Тақырып ішіндегі қадам ашық па: алдыңғы қадамдардың бәрі орындалуы керек
   function stepOpen(l, p, k) {
+    if (teacher()) return true;
     if (!isUnlocked(l, p)) return false;
     const s = steps(l, p);
     for (const st of stepsOf(l)) {
@@ -74,7 +77,7 @@
   }
 
   const allPassed = p => ITEMS.every(l => passed(l, p));
-  const finalOpen = p => allPassed(p) || !!(p.unlocked && p.unlocked.final);
+  const finalOpen = p => teacher() || allPassed(p) || !!(p.unlocked && p.unlocked.final);
 
   // Google Таблицаға жіберілетін қысқаша мәлімет
   function summary(p) {

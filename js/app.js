@@ -7,6 +7,7 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const P = () => API.progress;
+  const T = API.teacher; // оқытушы көрінісі
   const save = (now) => API.syncProgress(now);
   let cleanup = null;
 
@@ -48,6 +49,7 @@
   /* ---------- жоғарғы панель ---------- */
   function userbox() {
     const b = $("#userbox");
+    if (T) { b.innerHTML = `<a class="btn sm" href="teacher.html#course">← Кабинетке оралу</a>`; return; }
     if (!API.user) { b.innerHTML = `<a class="btn sm" href="#/login">Кіру / Тіркелу</a>`; return; }
     b.innerHTML = `<span class="ub-name"><span class="ava">${esc((API.user.name || "?")[0])}</span><span><b>${esc(API.user.surname)} ${esc(API.user.name)}</b><small>${esc(API.user.group)}</small></span></span><button class="btn o sm" id="logout">Шығу</button>`;
     $("#logout").onclick = () => { if (confirm("Шығасыз ба?")) { API.logout(); location.hash = "#/"; userbox(); route(); } };
@@ -296,7 +298,7 @@
       const showDone = () => { $("#vdone").innerHTML = `<span class="done-mark">✓ Бейнесабақ көрілді</span> <a class="btn" href="${link(next)}">${label(next)} →</a>`; };
       if (st.s.video) showDone();
       let was = st.s.video;
-      cleanup = Media.mountVideo($("#vbox"), l, P().video[id] || 0, (v) => {
+      cleanup = Media.mountVideo($("#vbox"), l, T ? 100 : P().video[id] || 0, (v) => {
         const pp = P(); pp.video[id] = Math.max(pp.video[id] || 0, Math.round(v)); save();
         if (!was && pp.video[id] >= CFG.VIDEO_DONE) { was = true; save(true); showDone(); }
       }, l.video);
@@ -376,7 +378,7 @@
         app.querySelectorAll(".vtabs button").forEach((b) => b.classList.toggle("on", +b.dataset.k === k));
         const t = tabs[k];
         const vkey = t.url ? id + ":" + k : id + ":anim"; // әр бейненің өз прогресі
-        stop = Media.mountVideo($("#vbox"), l, P().video[vkey] || 0, (v) => {
+        stop = Media.mountVideo($("#vbox"), l, T ? 100 : P().video[vkey] || 0, (v) => {
           const pp = P(); pp.video[vkey] = Math.max(pp.video[vkey] || 0, Math.round(v));
           pp.video[id] = Math.max(pp.video[id] || 0, pp.video[vkey]); save();
           if (!wasDone && pp.video[id] >= CFG.VIDEO_DONE) { wasDone = true; save(true); showDone(); }
@@ -401,15 +403,16 @@
         <div class="levels">${t.levels.map((lv, i) => `<div class="lvl lv${i}"><div class="lv-h"><b>${esc(lv[0])}</b><small>${esc(lv[1])}</small></div><ol>${lv[2].map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>`).join("")}</div>
         ${t.control ? `<p><b>Бақылау сұрақтары:</b> ${esc(t.control)}</p>` : ""}
         ${t.steps.length ? `<details class="doc"><summary>📌 Жұмысты орындауға нұсқаулар</summary><ol>${t.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${t.report ? `<p><b>Есеп беру нысаны:</b> ${esc(t.report)}</p>` : ""}</details>` : ""}
-        <p><b>Жауабыңызды, орындалған жұмыстың сілтемесін (Google Drive, CodePen, GitHub) осында сақтаңыз</b> — оқытушыға көрінеді:</p>
+        ${T ? `<p class="muted">Студент жауабын осы жерге жазады. Жауаптарды кабинеттегі студент терезесінен оқисыз.</p></div>` : `<p><b>Жауабыңызды, орындалған жұмыстың сілтемесін (Google Drive, CodePen, GitHub) осында сақтаңыз</b> — оқытушыға көрінеді:</p>
         <textarea id="taskTxt" placeholder="Деңгейі (А/В/С), жауаптарыңыз немесе жұмыс сілтемесі...">${esc(P().tasks[id] || "")}</textarea>
-        <button class="btn" id="saveTask">💾 Сақтау</button> <span id="saved" class="ok-txt"></span></div>`;
-      $("#saveTask").onclick = () => { P().tasks[id] = $("#taskTxt").value.slice(0, 1500); save(true); $("#saved").textContent = "✓ Сақталды"; };
+        <button class="btn" id="saveTask">💾 Сақтау</button> <span id="saved" class="ok-txt"></span></div>`}`;
+      if (!T) $("#saveTask").onclick = () => { P().tasks[id] = $("#taskTxt").value.slice(0, 1500); save(true); $("#saved").textContent = "✓ Сақталды"; };
     } else if (step === "res") {
       pane.innerHTML = `<div class="task"><h3>🔗 Бейнесабақтар және онлайн-ресурстар</h3>
         <ul class="res-list">${l.videos.map((v) => `<li>▶ <a href="${esc(v[1])}" target="_blank" rel="noopener">${esc(v[0])}</a></li>`).join("")}
         ${l.resources.map((v) => `<li>🌐 <a href="${esc(v[1])}" target="_blank" rel="noopener">${esc(v[0])}</a></li>`).join("")}</ul></div>`;
     } else if (step === "test") {
+      if (T) { pane.innerHTML = `<div class="note">Студентке ${l.quiz.length} сұрақ беріледі, уақыты ${CFG.LESSON_MINUTES} минут, өту шегі ${CFG.PASS_PERCENT}%, жауаптардың орны араласады. Дұрыс жауаптары белгіленген.</div>${answerKey(l.quiz)}`; return; }
       const t = P().tests[id];
       pane.innerHTML = `<p>Тақырып тесті: ${l.quiz.length} сұрақ. Өту шегі — <b>${CFG.PASS_PERCENT}%</b>. Тесттен өткенде келесі тақырып ашылады.</p>
         ${t ? `<div class="tip">Ең жақсы нәтиже: <b>${t.best}%</b> · әрекет саны: ${t.attempts}${t.passed ? " · ✅ өтті" : ""}</div>` : ""}
@@ -490,17 +493,26 @@
       <p class="noprint" style="text-align:center"><button class="btn" onclick="print()">🖨 Басып шығару / PDF</button></p>`;
   }
 
+  /* ---------- оқытушы көрінісі: сұрақтар дұрыс жауабымен ---------- */
+  const answerKey = (qs) => qs.map((q, i) => `<div class="q"><p>${i + 1}. ${esc(q.q)}</p>${q.a.map((a, j) => `<label class="${j === q.c ? "right" : ""}">${j === q.c ? "✓ " : ""}${esc(a)}</label>`).join("")}</div>`).join("");
+  function finalKey() {
+    app.innerHTML = `<article class="content narrow"><div class="crumb">Қорытынды</div><h1>Қорытынды тестілеу</h1>
+      <div class="note">Тест қорында ${C.finalBank.length} сұрақ бар. Әр студентке ${C.finalCount} сұрақ кездейсоқ түседі, уақыты ${CFG.FINAL_MINUTES} минут, өту шегі ${CFG.FINAL_PASS_PERCENT}%. Дұрыс жауаптары белгіленген.</div>
+      ${C.modules.map((m) => `<h2>ОН ${m.code}. ${esc(m.title)}</h2>${answerKey(C.finalBank.filter((q) => q.on === m.code))}`).join("")}</article>`;
+  }
+
   /* ---------- маршрутизатор ---------- */
   function setNav(r) { document.querySelectorAll(".topbar nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#/" + r)); }
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { } cleanup = null; }
     const h = location.hash.replace(/^#\/?/, "").split("/");
+    if (T && !["lesson", "program", "glossary", "final"].includes(h[0])) h[0] = "program";
     $(".topbar nav").classList.remove("show");
     setNav(h[0]);
     if (h[0] === "lesson") lesson(h[1], h[2]);
     else if (h[0] === "program") program();
     else if (h[0] === "glossary") glossary();
-    else if (h[0] === "final") finalTest();
+    else if (h[0] === "final") T ? finalKey() : finalTest();
     else if (h[0] === "progress") progress();
     else if (h[0] === "cert") cert();
     else if (h[0] === "login") API.user ? (location.hash = "#/") : auth();
@@ -510,11 +522,13 @@
 
   $("#menuBtn").onclick = () => $(".topbar nav").classList.toggle("show");
   window.addEventListener("hashchange", route);
+  if (!T && new URLSearchParams(location.search).get("view") === "teacher") { location.replace("teacher.html#course"); return; } // кабинетке кірмеген
+  if (T) document.body.classList.add("teacher-view");
   API.loadSession();
   userbox();
   route();
   // Оқытушы өзгерткен деректерді (ашылған тақырып, топ, аты-жөні) серверден алу
   const refresh = () => API.refresh().then((changed) => { if (changed && !examOn) { userbox(); const h = location.hash; if (document.querySelector(".locked-page") || (!/\/(video|trainer|test|task)$/.test(h) && !/final|v\d/.test(h))) route(); } });
   if (API.user) refresh();
-  setInterval(() => { if (API.user && !document.hidden) refresh(); }, 60000);
+  setInterval(() => { if (API.user && !T && !document.hidden) refresh(); }, 60000);
 })();

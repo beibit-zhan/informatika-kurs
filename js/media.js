@@ -106,7 +106,7 @@
       <div class="vtrack" id="vtr"><i class="vwatch" id="vw"></i><i class="vpos" id="vpo"></i></div>
       <select id="vr" class="vrate"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
       <button id="vf" class="vbtn">⛶</button></div></div>
-      <p class="muted" style="font-size:13px;margin-top:6px">Бейнені алға тек көрілген бөлікке дейін айналдыруға болады. Бөлім аяқталуы үшін кемінде ${window.APP_CONFIG.VIDEO_DONE}% көріңіз.</p>`;
+      <p class="muted stud-only" style="font-size:13px;margin-top:6px">Бейнені алға тек көрілген бөлікке дейін айналдыруға болады. Бөлім аяқталуы үшін кемінде ${window.APP_CONFIG.VIDEO_DONE}% көріңіз.</p>`;
     const vs = container.querySelector('#vs'), vp = container.querySelector('#vp');
     let shown = -1;
     function draw() {
@@ -177,7 +177,7 @@
       container.innerHTML = `<div class="vplayer"><video src="${esc(url)}" controls style="width:100%;display:block" controlslist="nodownload"></video></div>`;
       const v = container.querySelector('video');
       let seen = 0;
-      v.addEventListener('timeupdate', () => { if (v.currentTime > seen + 2) v.currentTime = seen; else seen = Math.max(seen, v.currentTime); report(seen, v.duration); });
+      v.addEventListener('timeupdate', () => { if (window.API && window.API.teacher) return; if (v.currentTime > seen + 2) v.currentTime = seen; else seen = Math.max(seen, v.currentTime); report(seen, v.duration); });
       v.addEventListener('ended', () => onProgress(100));
     }
     return () => clearInterval(timer);
