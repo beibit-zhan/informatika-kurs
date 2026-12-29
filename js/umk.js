@@ -176,7 +176,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-1.mp4",
+   "video": "videos/on6-1.mp4?v=2",
    "pptx": "slides/ON_6.1.pptx"
   },
   {
@@ -418,7 +418,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-2.mp4",
+   "video": "videos/on6-2.mp4?v=2",
    "pptx": "slides/ON_6.2.pptx"
   },
   {
@@ -768,7 +768,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-3.mp4",
+   "video": "videos/on6-3.mp4?v=2",
    "pptx": "slides/ON_6.3.pptx"
   },
   {
@@ -1059,7 +1059,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-4.mp4",
+   "video": "videos/on6-4.mp4?v=2",
    "pptx": "slides/ON_6.4.pptx"
   },
   {
@@ -1641,7 +1641,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-5.mp4",
+   "video": "videos/on6-5.mp4?v=2",
    "pptx": "slides/ON_6.5.pptx"
   },
   {
@@ -1959,7 +1959,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-6.mp4",
+   "video": "videos/on6-6.mp4?v=2",
    "pptx": "slides/ON_6.6.pptx"
   },
   {
@@ -2167,7 +2167,7 @@ window.UMK = {
      }
     }
    ],
-   "video": "videos/on6-7.mp4",
+   "video": "videos/on6-7.mp4?v=2",
    "pptx": "slides/ON_6.7.pptx"
   }
  ],

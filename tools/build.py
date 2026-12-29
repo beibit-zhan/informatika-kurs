@@ -245,8 +245,8 @@ for c, qs in tests.items():
 
 # ---------- Бейне және презентация файлдары ----------
 MOD_VIDEO = {
-    '6.1': 'videos/on6-1.mp4', '6.2': 'videos/on6-2.mp4', '6.3': 'videos/on6-3.mp4', '6.4': 'videos/on6-4.mp4',
-    '6.5': 'videos/on6-5.mp4', '6.6': 'videos/on6-6.mp4', '6.7': 'videos/on6-7.mp4'}
+    '6.1': 'videos/on6-1.mp4?v=2', '6.2': 'videos/on6-2.mp4?v=2', '6.3': 'videos/on6-3.mp4?v=2', '6.4': 'videos/on6-4.mp4?v=2',
+    '6.5': 'videos/on6-5.mp4?v=2', '6.6': 'videos/on6-6.mp4?v=2', '6.7': 'videos/on6-7.mp4?v=2'}
 for m in modules:
     m['video'] = MOD_VIDEO[m['code']]
     pp = f"slides/ON_{m['code']}.pptx"
