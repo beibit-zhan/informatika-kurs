@@ -490,3 +490,6 @@ body.exam .lesson-wrap{grid-template-columns:1fr;max-width:900px;margin-left:aut
 @media(max-width:1150px){.crow{flex-direction:column;align-items:flex-start}.csteps{flex:0 1 auto}}
 .teacher-view .step-done,.teacher-view .stud-only,.teacher-view .mini-steps,.teacher-view .module>summary .bar,.teacher-view .topbar nav a[href="#/"],.teacher-view .topbar nav a[href="#/progress"]{display:none}
 .teacher-view .q label{cursor:default}
+@media(max-width:480px){.topbar{gap:10px;padding:10px 14px}.topbar .btn{padding:8px 12px;font-size:13px;white-space:nowrap}.flow2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:389px){.topbar .logo{display:none}.topbar{gap:8px;padding:10px 12px}.stats2>div{padding:14px 6px}.stats2 span{font-size:12px}}
+@media(max-width:340px){.topbar .brand{font-size:16px}.topbar .btn{padding:7px 9px;font-size:12px}}
