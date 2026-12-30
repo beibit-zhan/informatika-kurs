@@ -74,6 +74,8 @@
 &gt; def solve(task):
      return "✓"</pre></div></div>
     </section>
+    <h2 class="sec">Курс бағдарламасы</h2>
+    ${homeModules(p)}
     <div class="stats2">
       <div><b>${C.hours}</b><span>сағат</span></div><div><b>${C.modules.length}</b><span>бөлім (ОН)</span></div>
       <div><b>${L.length}</b><span>тақырып</span></div><div><b>${C.modules.length}</b><span>бейнесабақ</span></div>
@@ -81,13 +83,29 @@
     </div>
     <h2 class="sec">Оқу қалай өтеді?</h2>
     <div class="flow2"><div><span>🎬</span><b>Бөлім бейнесабағы</b><small>әр бөлімнің басында</small></div>${R.STEPS.map((s, i) => `<div><span>${s.icon}</span><b>${s.name}</b><small>${["соңына дейін оқу", "соңғы слайдқа дейін", "кемінде " + CFG.VIDEO_DONE + "% көру", "100% орындау", "кемінде " + CFG.PASS_PERCENT + "%"][i]}</small></div>`).join("")}</div>
-    <p class="muted center">Әр қадам алдыңғысы орындалғанда ашылады. Келесі тақырып алдыңғы тақырып толық аяқталғанда ғана ашылады.</p>
-    <h2 class="sec">Бөлімдер</h2>
-    <div class="tiles">${C.modules.map((m, i) => {
-      const d = p ? m.lessons.filter((l) => R.passed(l, p)).length : 0;
-      return `<a class="tile t${i + 1}" href="#/program"><span class="t-ic">${m.icon}</span><span class="t-on">ОН ${m.code}</span><b>${esc(m.title)}</b>
-        <small>${m.lessons.length} тақырып · бейнесабақ · презентация</small>${p ? `<span class="t-bar"><i style="width:${(d / m.lessons.length) * 100}%"></i></span>` : ""}</a>`;
-    }).join("")}</div>`;
+    <p class="muted center">Әр қадам алдыңғысы орындалғанда ашылады. Келесі тақырып алдыңғы тақырып толық аяқталғанда ғана ашылады.</p>`;
+  }
+
+  // Басты беттегі бөлімдер: әр бөлімнің бейнесі мен тақырыптары суретімен
+  function homeModules(p) {
+    const card = (l, m) => {
+      const st = p ? R.lessonStatus(l, p) : null, locked = st && !st.unlocked;
+      const steps = R.stepsOf(l);
+      return `<a class="hm-t ${locked ? "locked" : ""}" href="${link(l)}" title="${esc(l.intro ? m.title : l.title)}">
+        <span class="hm-img"><img src="img/topics/${l.intro ? m.code : l.n}.jpg" alt="" width="480" height="300" loading="lazy">${l.intro ? '<i class="hm-play">▶</i>' : ""}${st && st.passed ? '<i class="hm-ok">✓</i>' : locked ? '<i class="hm-lock">🔒</i>' : ""}</span>
+        <b class="hm-n">${l.intro ? "Кіріспе" : l.n}</b><span class="hm-name">${l.intro ? "Бөлім бейнесабағы" : esc(l.title)}</span>
+        ${p ? `<span class="hm-steps" aria-label="Орындалған қадам: ${st.passed ? steps.length : st.done} / ${steps.length}">${steps.map((s) => `<i class="${st.passed || st.s[s.k] ? "on" : ""}"></i>`).join("")}</span>` : ""}</a>`;
+    };
+    return C.modules.map((m, i) => {
+      let tag = `<span class="hm-tag">${m.lessons.length} тақырып</span>`;
+      if (p) {
+        const all = [m.intro].concat(m.lessons).map((l) => R.lessonStatus(l, p));
+        const total = all.reduce((a, x) => a + x.total, 0), done = all.reduce((a, x) => a + (x.passed ? x.total : x.done), 0);
+        tag = all.every((x) => x.passed) ? '<span class="hm-tag ok">✓ Аяқталды</span>' : all.some((x) => x.unlocked) ? `<span class="hm-tag open">Ашық · ${Math.round((done / total) * 100)}%</span>` : '<span class="hm-tag">🔒 Жабық</span>';
+      }
+      return `<section class="hm c${i + 1}"><div class="hm-h"><span class="hm-ic">${m.icon}</span><div><small>Бөлім ${i + 1} · ОН ${m.code}</small><h3>${esc(m.title)}</h3></div>${tag}</div>
+        <div class="hm-g">${[m.intro].concat(m.lessons).map((l) => card(l, m)).join("")}</div></section>`;
+    }).join("") + `<a class="hm hm-final" href="#/final"><span class="hm-h"><span class="hm-ic">🏁</span><span><small>${C.finalCount} сұрақ · ${CFG.FINAL_MINUTES} минут</small><b>Қорытынды тест</b></span>${!p ? "" : p.tests.final && p.tests.final.passed ? `<span class="hm-tag ok">✓ ${p.tests.final.best}%</span>` : R.finalOpen(p) ? '<span class="hm-tag open">Ашық</span>' : '<span class="hm-tag">🔒 Жабық</span>'}</span></a>`;
   }
 
   function programList() {
